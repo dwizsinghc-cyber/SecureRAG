@@ -6,3 +6,8 @@ description = "Permission-aware hybrid RAG system with automated evaluation"
 readme = "README.md"
 requires-python = ">=3.12,<3.15"
 dependencies = []
+[project.optional-dependencies]
+dev = ["pytest>=9,<10"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
