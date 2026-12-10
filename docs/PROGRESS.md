@@ -61,6 +61,16 @@ Status: In progress
 - Added basic metadata validation
 - Added automated domain model tests
 - Configured Ruff linting and formatting
+- Implemented document file validation
+- Implemented UTF-8 plain text loading
+- Implemented Markdown loading
+- Implemented PDF text extraction using PyMuPDF
+- Preserved original PDF page numbers
+- Added file size and PDF processing limits
+- Added document loader automated tests
+- Added PyMuPDF runtime dependency
+- Normalized platform-specific line endings
+- Added cross-platform newline regression tests
 
 ### Test Results
 

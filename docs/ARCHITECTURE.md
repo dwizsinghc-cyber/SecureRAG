@@ -18,6 +18,27 @@ maintaining separation of responsibilities.
 
 ## Current Components
 
+### Document Loaders
+
+File: app/ingestion/loaders.py
+
+Supports UTF-8 plain text, Markdown and text-based
+PDF documents.
+
+Uses Python pathlib for file handling and PyMuPDF
+for PDF text extraction.
+Normalizes platform-specific line endings to LF.
+Provides a common load_document() entry point.
+
+Validates file existence, file type, input size,
+extractable content and PDF processing limits.
+
+Preserves original PDF page numbers and associates
+extracted segments with their parent document.
+
+Scanned PDFs requiring OCR and password-protected
+PDFs are not currently supported.
+
 ### Domain Models
 
 File: app/core/models.py
@@ -130,7 +151,10 @@ during answer generation.
   control is implemented and tested.
 
 ## Current Limitations
-
+- Text-based document loading is implemented.
+- Text normalization and chunking are pending.
+- OCR and advanced PDF layout extraction are unsupported.
+- Untrusted public file uploads are not supported yet.
 - Document loading and chunking are not implemented yet.
 - Permission metadata and authorization are pending.
 - Cross-object metadata consistency checks are pending.
