@@ -43,3 +43,26 @@ Currently in Phase 1: Engineering and AI Foundations.
 The development environment has been configured.
 Implementation of the retrieval and generation
 pipelines has not yet started.
+
+
+
+## Project Status
+
+Phase 1 — Engineering Foundations: Complete
+
+Phase 2 — Document Ingestion: Upcoming
+
+## Running Tests
+
+Install development dependencies:
+
+    python -m pip install "pytest>=9,<10"
+
+Run the test suite:
+
+    python -m pytest -v
+
+## Documentation
+
+- [Development Progress](docs/PROGRESS.md)
+- [Architecture](docs/ARCHITECTURE.md)
