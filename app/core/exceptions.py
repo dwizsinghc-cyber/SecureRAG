@@ -1,4 +1,3 @@
-
 class SecureRAGError(Exception):
     """Base exception for SecureRAG application errors."""
 

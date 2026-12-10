@@ -1,10 +1,9 @@
-
 import pytest
 
 from app.core.exceptions import (
-    SecureRAGError,
     ConfigurationError,
     IngestionError,
+    SecureRAGError,
     UnsupportedFileTypeError,
 )
 

@@ -1,7 +1,6 @@
-
 from uuid import UUID
 
-from app.core.models import Document, Chunk
+from app.core.models import Chunk, Document
 
 
 def test_document_creation():
