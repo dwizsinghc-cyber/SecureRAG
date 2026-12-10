@@ -30,11 +30,14 @@ for PDF text extraction.
 Normalizes platform-specific line endings to LF.
 Provides a common load_document() entry point.
 
-Validates file existence, file type, input size,
-extractable content and PDF processing limits.
+Validates regular files, supported extensions, non-empty input,
+UTF-8 text, PDF headers and extractable content. Limits are
+10 MiB per file, 500 PDF pages and 5,000,000 extracted characters.
+Text files containing null characters are rejected.
 
-Preserves original PDF page numbers and associates
-extracted segments with their parent document.
+Text and Markdown produce one segment. PDFs produce one segment
+per non-empty extracted page, preserving original one-based page
+numbers. All segments reference their parent document.
 
 Scanned PDFs requiring OCR and password-protected
 PDFs are not currently supported.
@@ -152,10 +155,9 @@ during answer generation.
 
 ## Current Limitations
 - Text-based document loading is implemented.
-- Text normalization and chunking are pending.
+- General text normalization beyond text-file newline normalization and chunking are pending.
 - OCR and advanced PDF layout extraction are unsupported.
 - Untrusted public file uploads are not supported yet.
-- Document loading and chunking are not implemented yet.
 - Permission metadata and authorization are pending.
 - Cross-object metadata consistency checks are pending.
 - Database integration is pending.

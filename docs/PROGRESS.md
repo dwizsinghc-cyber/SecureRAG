@@ -84,11 +84,7 @@ Status: In progress
 
 ### Remaining Components
 
-- File validation
-- Plain text extraction
-- Markdown extraction
-- PDF extraction
-- Text normalization
+- General text normalization beyond newline normalization
 - Document chunking
 - Document metadata and permission ownership
 - Duplicate detection
@@ -97,7 +93,17 @@ Status: In progress
 
 ### Known Limitations
 
-- Document loaders are not implemented.
+- Scanned and password-protected PDFs are unsupported.
 - Chunking algorithms are not implemented.
 - Permission enforcement is not implemented.
 - Cross-object metadata consistency checks are pending.
+
+### Phase 2.2: Document Loaders — Verification
+
+Status: Completed
+
+- TXT, Markdown and text-based PDF loaders validate input and preserve source metadata.
+- UTF-8 text file line endings are normalized to LF; regression tests cover LF, CRLF and CR.
+- On 2026-12-10, pytest collected 51 tests: 51 passed in 1.21 seconds.
+- Ruff import ordering, linting and formatting checks passed; 17 files were already formatted.
+- Manual sample ingestion confirmed normalized newlines, one segment and a matching parent document ID.
