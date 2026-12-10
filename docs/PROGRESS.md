@@ -46,19 +46,48 @@ Status: Completed implementation and testing
 - AI library compatibility with Python 3.14
   remains to be verified.
 
+
 ## Phase 2: Document Ingestion
 
-Status: Not started
+Status: In progress
 
-Planned components:
+### Completed
 
-- Document metadata and permission ownership
+- Extended Document and Chunk domain models
+- Added DocumentSegment representation
+- Added content type metadata
+- Added source page tracking
+- Added segment index tracking
+- Added basic metadata validation
+- Added automated domain model tests
+- Configured Ruff linting and formatting
+
+### Test Results
+
+- Date: 2026-12-10
+- Total tests: 27
+- Passed: 27
+- Failed: 0
+- Execution time: 0.16 seconds
+- Ruff linting: Passed
+- Ruff formatting: Passed
+
+### Remaining Components
+
 - File validation
 - Plain text extraction
-- PDF extraction
 - Markdown extraction
+- PDF extraction
 - Text normalization
 - Document chunking
+- Document metadata and permission ownership
 - Duplicate detection
 - Ingestion pipeline
 - Automated ingestion tests
+
+### Known Limitations
+
+- Document loaders are not implemented.
+- Chunking algorithms are not implemented.
+- Permission enforcement is not implemented.
+- Cross-object metadata consistency checks are pending.

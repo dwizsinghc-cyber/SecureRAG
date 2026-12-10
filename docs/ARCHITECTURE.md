@@ -22,8 +22,23 @@ maintaining separation of responsibilities.
 
 File: app/core/models.py
 
-Defines Document and Chunk entities using Python
-dataclasses and UUID-based identifiers.
+Defines three internal data representations using
+Python dataclasses:
+
+- Document: complete extracted document content,
+  identity, content type and source segments.
+- DocumentSegment: source-level extracted text
+  with segment index and optional page number.
+- Chunk: searchable text with a document identifier,
+  chunk index and optional source metadata.
+
+Documents and chunks use UUID-based identifiers.
+
+Segment and chunk indices are zero-based.
+PDF page numbers are one-based.
+
+Basic validation prevents negative indices and
+non-positive page numbers.
 
 ### Configuration
 
@@ -49,7 +64,32 @@ Defines application-specific exception types.
 
 Directory: tests/
 
-Contains automated unit tests for core components.
+Contains automated unit tests for core components
+and domain model validation.
+
+### Development Tooling
+
+- pytest for automated testing.
+- Ruff for linting and code formatting.
+- Git and GitHub for version control.
+
+## Planned Document Ingestion Flow
+
+Raw document
+    -> File validation
+    -> Document loader
+    -> Extracted document segments
+    -> Text normalization
+    -> Chunking
+    -> Structured chunks
+
+Document loaders will preserve source information.
+
+Chunking will operate on document segments
+independently of the original file format.
+
+Source metadata will support verifiable citations
+during answer generation.
 
 ## Planned Components
 
@@ -88,3 +128,10 @@ Contains automated unit tests for core components.
 - Avoid exposing inaccessible document existence.
 - Use only synthetic or public data until access
   control is implemented and tested.
+
+## Current Limitations
+
+- Document loading and chunking are not implemented yet.
+- Permission metadata and authorization are pending.
+- Cross-object metadata consistency checks are pending.
+- Database integration is pending.
