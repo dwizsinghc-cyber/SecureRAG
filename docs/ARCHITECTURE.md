@@ -42,6 +42,19 @@ numbers. All segments reference their parent document.
 Scanned PDFs requiring OCR and password-protected
 PDFs are not currently supported.
 
+### Text Preprocessing
+
+File: app/ingestion/preprocessing.py
+
+Standalone preprocessing normalizes Unicode to NFC and CRLF or CR
+line endings to LF without collapsing or trimming whitespace. It copies
+documents and segments, preserves identity and source metadata, and
+rejects mismatched parent IDs and documents without meaningful text.
+When segments exist they are authoritative: their normalized text is
+joined in list order with two newlines, matching the PDF loader. Without
+segments, the existing document text is normalized. This is not yet
+connected to an ingestion pipeline.
+
 ### Domain Models
 
 File: app/core/models.py
@@ -155,7 +168,7 @@ during answer generation.
 
 ## Current Limitations
 - Text-based document loading is implemented.
-- General text normalization beyond text-file newline normalization and chunking are pending.
+- Chunking and integrated ingestion are pending.
 - OCR and advanced PDF layout extraction are unsupported.
 - Untrusted public file uploads are not supported yet.
 - Permission metadata and authorization are pending.

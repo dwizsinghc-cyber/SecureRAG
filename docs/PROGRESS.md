@@ -84,7 +84,6 @@ Status: In progress
 
 ### Remaining Components
 
-- General text normalization beyond newline normalization
 - Document chunking
 - Document metadata and permission ownership
 - Duplicate detection
@@ -107,3 +106,14 @@ Status: Completed
 - On 2026-12-10, pytest collected 51 tests: 51 passed in 1.21 seconds.
 - Ruff import ordering, linting and formatting checks passed; 17 files were already formatted.
 - Manual sample ingestion confirmed normalized newlines, one segment and a matching parent document ID.
+
+### Phase 2.3: Text Preprocessing
+
+Status: Standalone component completed; pipeline integration pending.
+
+- Added NFC and newline normalization while preserving structured whitespace.
+- Added independent document and segment copies with identity and metadata preserved.
+- Segments are authoritative when present and are joined with two newlines; empty content and mismatched parent IDs are rejected.
+- On 2026-12-10, pytest collected 65 tests: 65 passed in 1.27 seconds.
+- Ruff import ordering, linting and formatting checks passed.
+- Preprocessing does not perform OCR, chunking, permission enforcement or pipeline integration.
