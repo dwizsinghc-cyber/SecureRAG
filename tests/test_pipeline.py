@@ -5,7 +5,7 @@ import pytest
 
 from app.core.exceptions import IngestionError, UnsupportedFileTypeError
 from app.core.permissions import UserContext, can_read_document
-from app.ingestion import pipeline
+from app.ingestion import chunking, pipeline
 from app.ingestion.fingerprints import compute_content_hash
 from app.ingestion.pipeline import ingest_document
 
@@ -213,3 +213,16 @@ def test_pipeline_stage_order(tmp_path: Path, monkeypatch) -> None:
         "DocumentPermissions",
         "chunk_document",
     ]
+
+
+@pytest.mark.parametrize("strategy", ["fixed", "recursive"])
+def test_chunk_budget_error_propagates_from_real_pipeline(
+    tmp_path: Path, monkeypatch, strategy: str
+) -> None:
+    path = tmp_path / "sample.txt"
+    path.write_text("abcdefgh", encoding="utf-8")
+    monkeypatch.setattr(chunking, "MAX_CHUNK_WINDOWS", 1)
+    with pytest.raises(IngestionError, match="window limit"):
+        ingest_document(
+            path, UserContext("alice", "tenant"), chunk_size=2, strategy=strategy
+        )

@@ -2,6 +2,7 @@ import pytest
 
 from app.core.exceptions import IngestionError
 from app.core.models import Document, DocumentSegment
+from app.ingestion import chunking
 from app.ingestion.chunking import chunk_document, split_fixed, split_recursive
 
 
@@ -185,3 +186,98 @@ def test_chunk_document_does_not_mutate_input() -> None:
 
     assert document.text == original_text
     assert document.segments == [original_segment]
+
+
+@pytest.mark.parametrize(
+    "text", ["", "abc", "abcdefghi", "a  b\n\nc", "\n\n\n   ", "é猫 \n猫", "aaaaaaa"]
+)
+@pytest.mark.parametrize("size", [1, 2, 3, 5])
+def test_generated_splitter_invariants(text: str, size: int) -> None:
+    for overlap in range(size):
+        for splitter in (split_fixed, split_recursive):
+            windows = splitter(text, size, overlap)
+            assert windows == splitter(text, size, overlap)
+            assert all(0 < len(window) <= size for window in windows)
+            if overlap == 0:
+                assert "".join(windows) == text
+            if not text:
+                assert windows == []
+                continue
+            # Track all possible covered offsets: repeated characters can make
+            # the exact overlap ambiguous, so retain each valid interpretation.
+            offsets = {len(windows[0])} if text.startswith(windows[0]) else set()
+            for window in windows[1:]:
+                offsets = {
+                    end - shared + len(window)
+                    for end in offsets
+                    for shared in range(min(overlap, end, len(window) - 1) + 1)
+                    if text[end - shared : end - shared + len(window)] == window
+                }
+            assert len(text) in offsets
+        expected = []
+        for start in range(0, len(text), size - overlap):
+            expected.append(text[start : start + size])
+            if start + size >= len(text):
+                break
+        assert split_fixed(text, size, overlap) == expected
+
+
+@pytest.mark.parametrize("strategy", ["fixed", "recursive"])
+def test_document_window_budget_exact_and_exceeded(monkeypatch, strategy: str) -> None:
+    monkeypatch.setattr(chunking, "MAX_CHUNK_WINDOWS", 2)
+    assert len(chunk_document(Document("a.txt", "abcd"), 2, strategy=strategy)) == 2
+    with pytest.raises(IngestionError, match="window limit"):
+        chunk_document(Document("a.txt", "abcde"), 2, strategy=strategy)
+
+
+@pytest.mark.parametrize("strategy", ["fixed", "recursive"])
+def test_document_character_budget_exact_and_exceeded(
+    monkeypatch, strategy: str
+) -> None:
+    monkeypatch.setattr(chunking, "MAX_TOTAL_CHUNK_CHARACTERS", 4)
+    assert len(chunk_document(Document("a.txt", "abcd"), 2, strategy=strategy)) == 2
+    with pytest.raises(IngestionError, match="character limit"):
+        chunk_document(Document("a.txt", "abcde"), 2, strategy=strategy)
+
+
+@pytest.mark.parametrize("strategy", ["fixed", "recursive"])
+@pytest.mark.parametrize("budget", ["MAX_CHUNK_WINDOWS", "MAX_TOTAL_CHUNK_CHARACTERS"])
+def test_budgets_are_cumulative_across_segments_and_count_blank_windows(
+    monkeypatch, strategy: str, budget: str
+) -> None:
+    document = Document(
+        "a.txt",
+        "stale",
+        id="doc",
+        segments=[DocumentSegment("doc", "  ", 0), DocumentSegment("doc", "ab", 1)],
+    )
+    monkeypatch.setattr(chunking, budget, 1 if budget == "MAX_CHUNK_WINDOWS" else 3)
+    with pytest.raises(IngestionError, match="limit"):
+        chunk_document(document, 2, strategy=strategy)
+
+
+@pytest.mark.parametrize("strategy", ["fixed", "recursive"])
+def test_high_overlap_rejected_by_budget(monkeypatch, strategy: str) -> None:
+    monkeypatch.setattr(chunking, "MAX_TOTAL_CHUNK_CHARACTERS", 7)
+    with pytest.raises(IngestionError, match="character limit"):
+        chunk_document(Document("a.txt", "a b c d e"), 4, 3, strategy)
+
+
+@pytest.mark.parametrize("strategy", ["fixed", "recursive"])
+def test_stops_consuming_after_first_over_budget_window(
+    monkeypatch, strategy: str
+) -> None:
+    consumed = []
+
+    def windows(text, size, overlap):
+        for index in range(10):
+            consumed.append(index)
+            yield "x"
+
+    monkeypatch.setattr(
+        chunking, "_iter_fixed" if strategy == "fixed" else "_iter_recursive", windows
+    )
+    monkeypatch.setattr(chunking, "MAX_CHUNK_WINDOWS", 2)
+    with pytest.raises(IngestionError, match="window limit"):
+        chunk_document(Document("a.txt", "text"), 2, strategy=strategy)
+    assert consumed == [0, 1, 2]

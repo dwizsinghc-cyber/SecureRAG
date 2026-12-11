@@ -180,3 +180,20 @@ Status: Synchronous orchestration implemented; persistence and enforcement pendi
 - Use only synthetic or public documents until full enforcement is integrated.
 - On 2026-12-11, 257 tests passed in 1.94 seconds. Ruff import ordering,
   linting and formatting checks and `git diff --check` passed.
+
+### Phase 2.8: Chunk output resource hardening
+
+Status: Implemented for document-level chunk output.
+
+- Fixed and recursive chunking use internal lazy window generation; public
+  splitters retain their list-returning APIs for bounded, trusted inputs.
+- Document-wide budgets cap generated windows at 10,000 and their total length
+  at 20,000,000 characters, including whitespace-only windows and overlap.
+  Limits are checked before retaining each Chunk, avoiding post-allocation checks.
+- These are not comprehensive CPU, parser or memory limits. Character counts are
+  not tokenizer-aware; file access and PDF parsing are not isolated from
+  untrusted inputs. No public upload security, verified authentication,
+  persistent policy storage or retrieval authorization exists yet. Continue to
+  use only synthetic or public documents.
+- On 2026-12-11, 299 tests passed in 1.76 seconds. Ruff import ordering, linting
+  and formatting checks and `git diff --check` passed.

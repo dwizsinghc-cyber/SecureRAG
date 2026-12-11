@@ -83,6 +83,15 @@ For a document of n characters, fixed chunking runs in O(n) time. Recursive
 splitting and merging are O(n) for the bounded separator passes, excluding the
 size of the returned chunks; overlap naturally increases returned data volume.
 
+Internally, both strategies yield windows lazily. Public `split_fixed` and
+`split_recursive` still return lists and are intended for bounded, trusted input.
+`chunk_document` counts every generated window, including whitespace-only windows,
+across all segments before creating its Chunk: at most 10,000 windows and
+20,000,000 total window characters, including repeated overlap. Exactly those
+limits are allowed. Exceeding either raises an ingestion error, with no partial
+result. Incremental checks prevent allocating an entire amplified output before
+detecting a limit; they are not comprehensive CPU, parser or memory guarantees.
+
 ### Structured content fingerprints
 
 File: app/ingestion/fingerprints.py
@@ -266,6 +275,8 @@ during answer generation.
 - In-memory orchestration is implemented; persistence and enforcement remain pending.
 - OCR and advanced PDF layout extraction are unsupported.
 - Untrusted public file uploads are not supported yet.
+- File access and PDF parsing are not isolated from untrusted inputs; use only
+  synthetic or public documents. Character limits are not tokenizer-aware.
 - Standalone read authorization exists; authentication, trusted policy storage
   and application-wide enforcement remain pending.
 - Cross-object metadata consistency checks are pending.

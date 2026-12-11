@@ -12,6 +12,10 @@ from app.core.models import Chunk, Document
 _SEPARATORS = ("\n\n", "\n", " ")
 _STRATEGIES = {"fixed", "recursive"}
 
+# Document-wide output budgets, including whitespace-only windows and overlap.
+MAX_CHUNK_WINDOWS = 10_000
+MAX_TOTAL_CHUNK_CHARACTERS = 20_000_000
+
 
 def _validate_configuration(chunk_size: int, overlap: int) -> None:
     """Validate a character chunking configuration."""
@@ -29,25 +33,23 @@ def _validate_configuration(chunk_size: int, overlap: int) -> None:
 
 
 def split_fixed(text: str, chunk_size: int, overlap: int = 0) -> list[str]:
-    """Split text into character windows, preserving text and whitespace exactly."""
+    """Return character windows; intended for bounded, trusted inputs."""
     _validate_configuration(chunk_size, overlap)
+    return list(_iter_fixed(text, chunk_size, overlap))
 
-    if not text:
-        return []
 
+def _iter_fixed(text: str, chunk_size: int, overlap: int) -> Generator[str]:
+    """Yield fixed windows without materializing the full output."""
     stride = chunk_size - overlap
-    chunks = []
     start = 0
     text_length = len(text)
 
     while start < text_length:
         end = min(start + chunk_size, text_length)
-        chunks.append(text[start:end])
+        yield text[start:end]
         if end == text_length:
             break
         start += stride
-
-    return chunks
 
 
 def _pieces_with_separator(text: str, separator: str) -> Generator[str]:
@@ -94,9 +96,10 @@ def _split_recursive_pieces(
         )
 
 
-def _merge_pieces(pieces: Iterable[str], chunk_size: int, overlap: int) -> list[str]:
+def _merge_pieces(
+    pieces: Iterable[str], chunk_size: int, overlap: int
+) -> Generator[str]:
     """Greedily merge pieces; recursive overlap is a target, not a guarantee."""
-    chunks = []
     current_pieces: list[str] = []
     current_length = 0
 
@@ -111,7 +114,7 @@ def _merge_pieces(pieces: Iterable[str], chunk_size: int, overlap: int) -> list[
 
         previous_chunk = "".join(current_pieces)
         if previous_chunk:
-            chunks.append(previous_chunk)
+            yield previous_chunk
 
         # Do not use [-0:], which returns the entire previous chunk in Python.
         actual_overlap = min(overlap, chunk_size - len(piece), len(previous_chunk))
@@ -120,22 +123,25 @@ def _merge_pieces(pieces: Iterable[str], chunk_size: int, overlap: int) -> list[
         current_length = len(overlap_text) + len(piece)
 
     if current_pieces:
-        chunks.append("".join(current_pieces))
+        yield "".join(current_pieces)
 
-    return chunks
+
+def _iter_recursive(text: str, chunk_size: int, overlap: int) -> Generator[str]:
+    """Yield recursively split and merged windows incrementally."""
+    yield from _merge_pieces(
+        _split_recursive_pieces(text, chunk_size), chunk_size, overlap
+    )
 
 
 def split_recursive(text: str, chunk_size: int, overlap: int = 0) -> list[str]:
     """Split text recursively by paragraphs, lines, spaces, then characters.
 
     Requested overlap is reduced when required to fit the following piece, so
-    recursive overlap is a target rather than an exact guarantee.
+    recursive overlap is a target rather than an exact guarantee. This
+    list-returning function is intended for bounded, trusted inputs.
     """
     _validate_configuration(chunk_size, overlap)
-    if not text:
-        return []
-
-    return _merge_pieces(_split_recursive_pieces(text, chunk_size), chunk_size, overlap)
+    return list(_iter_recursive(text, chunk_size, overlap))
 
 
 def _validate_segments(document: Document) -> None:
@@ -177,13 +183,19 @@ def chunk_document(
         raise ValueError(f"Unsupported chunking strategy: {strategy!r}")
     _validate_segments(document)
 
-    splitter = split_fixed if strategy == "fixed" else split_recursive
+    splitter = _iter_fixed if strategy == "fixed" else _iter_recursive
     chunks: list[Chunk] = []
+    window_count = 0
+    total_characters = 0
 
     for text, segment_index, page_number in _source_units(document):
-        if not text.strip():
-            continue
         for chunk_text in splitter(text, chunk_size, overlap):
+            window_count += 1
+            total_characters += len(chunk_text)
+            if window_count > MAX_CHUNK_WINDOWS:
+                raise IngestionError("Document exceeds the chunk window limit")
+            if total_characters > MAX_TOTAL_CHUNK_CHARACTERS:
+                raise IngestionError("Document exceeds the total chunk character limit")
             if chunk_text.strip():
                 chunks.append(
                     Chunk(
