@@ -117,3 +117,22 @@ Status: Standalone component completed; pipeline integration pending.
 - On 2026-12-10, pytest collected 65 tests: 65 passed in 1.27 seconds.
 - Ruff import ordering, linting and formatting checks passed.
 - Preprocessing does not perform OCR, chunking, permission enforcement or pipeline integration.
+
+### Phase 2.5: Chunking Algorithms
+
+Status: Implemented; pipeline integration pending.
+
+- Added dependency-free fixed-size and sliding-window character chunking.
+- Added recursive chunking with paragraph, newline, space and character-fallback
+  separator priority.
+- Recursive overlap is reduced when necessary to fit the next piece; fixed
+  window overlap remains exact.
+- Added document-level chunking that keeps source segments isolated, preserves
+  document/segment/page metadata and assigns sequential document-wide indexes.
+- Low-level splitters preserve all text; document-level chunking omits
+  whitespace-only windows and rejects documents with no meaningful output.
+- Character sizes are not embedding-model token limits; no tokenizer, semantic
+  chunking or ingestion-pipeline integration has been added.
+- On 2026-12-11, pytest collected 110 tests: 110 passed in 1.75 seconds.
+- Ruff import ordering, full linting and formatting passed. Required ValueError
+  behavior for invalid value types is retained with narrow lint suppressions.

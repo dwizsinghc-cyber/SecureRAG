@@ -55,6 +55,34 @@ joined in list order with two newlines, matching the PDF loader. Without
 segments, the existing document text is normalized. This is not yet
 connected to an ingestion pipeline.
 
+### Character-based Chunking
+
+File: app/ingestion/chunking.py
+
+Provides dependency-free fixed-size/sliding-window and recursive character
+chunking. Fixed chunking uses an exact stride of `chunk_size - overlap`.
+Recursive chunking prioritizes paragraph breaks, line breaks, spaces and then
+character slicing; it greedily merges fitting pieces. Its requested overlap is
+a target: it is reduced when the next recursive piece would otherwise exceed
+the character limit.
+
+All low-level splitters preserve input text and whitespace exactly. With zero
+overlap their chunk output can be joined to reconstruct the input. At the
+document level, whitespace-only source units and windows are omitted because
+they are not useful retrieval units. Existing document segments are
+authoritative, are processed independently, and preserve document, segment and
+page metadata. Document-wide chunk indices are sequential; chunks never cross
+segment boundaries.
+
+Character count is an inexpensive, deterministic size measure. It does not
+guarantee an embedding model's token limit, because tokenizers can map the same
+number of characters to different token counts. Token-aware and semantic
+chunking are future work.
+
+For a document of n characters, fixed chunking runs in O(n) time. Recursive
+splitting and merging are O(n) for the bounded separator passes, excluding the
+size of the returned chunks; overlap naturally increases returned data volume.
+
 ### Domain Models
 
 File: app/core/models.py
@@ -167,8 +195,8 @@ during answer generation.
   control is implemented and tested.
 
 ## Current Limitations
-- Text-based document loading is implemented.
-- Chunking and integrated ingestion are pending.
+- Text-based document loading and character-based chunking are implemented.
+- Integrated ingestion remains pending.
 - OCR and advanced PDF layout extraction are unsupported.
 - Untrusted public file uploads are not supported yet.
 - Permission metadata and authorization are pending.
