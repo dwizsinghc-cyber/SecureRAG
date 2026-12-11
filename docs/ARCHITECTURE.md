@@ -52,8 +52,8 @@ documents and segments, preserves identity and source metadata, and
 rejects mismatched parent IDs and documents without meaningful text.
 When segments exist they are authoritative: their normalized text is
 joined in list order with two newlines, matching the PDF loader. Without
-segments, the existing document text is normalized. This is not yet
-connected to an ingestion pipeline.
+segments, the existing document text is normalized. The ingestion pipeline uses
+this component after loading.
 
 ### Character-based Chunking
 
@@ -99,7 +99,32 @@ proportional to their total content size. No persistent index is maintained.
 The trusted caller must scope candidates: global duplicate searches can reveal
 the existence of inaccessible documents. This utility does not authorize access.
 A future persistent index could be permission-scoped, with authorization enforced
-by the application. Pipeline integration remains planned.
+by the application. The pipeline computes fingerprints but does not run matching.
+
+### In-memory ingestion pipeline
+
+File: app/ingestion/pipeline.py
+
+The synchronous pipeline validates a trusted user context before file access,
+then loads, preprocesses, fingerprints, creates owner-only permissions, and
+chunks the document using the existing components. Errors propagate to the
+caller without a successful partial result. `IngestionResult` holds the document,
+fingerprint, permissions and chunks as an in-memory snapshot. Document and Chunk
+objects are mutable: callers must not modify content while relying on its hash.
+
+The caller must construct the UserContext from trusted identity information and
+authorize document creation and upload. A valid context is not proof of
+authentication. Paths must come from a trusted local workflow, not arbitrary
+untrusted API parameters; the pipeline must not be exposed as a public upload
+endpoint. Permission metadata does not enforce retrieval or generation access,
+and fingerprints never grant authorization. Do not ingest confidential documents
+until complete permission enforcement is integrated.
+
+There is no automatic duplicate search, rejection, merge or deletion. Persistent
+permission-scoped duplicate detection remains future work. Chunk limits measure
+characters, not model tokens. Processing and results are in memory; large inputs
+or high overlap can consume substantial memory and CPU despite loader limits.
+Persistence, embeddings and permission-aware retrieval are not implemented.
 
 ### Document read authorization
 
@@ -178,13 +203,15 @@ and domain model validation.
 - Ruff for linting and code formatting.
 - Git and GitHub for version control.
 
-## Planned Document Ingestion Flow
+## In-memory Document Ingestion Flow
 
 Raw document
     -> File validation
     -> Document loader
     -> Extracted document segments
     -> Text normalization
+    -> Structured fingerprint
+    -> Owner-only permission metadata
     -> Chunking
     -> Structured chunks
 
@@ -198,7 +225,7 @@ during answer generation.
 
 ## Planned Components
 
-- Document ingestion
+- Persistent document ingestion and permission enforcement
 - Embedding generation
 - Vector retrieval
 - BM25 keyword retrieval
@@ -236,7 +263,7 @@ during answer generation.
 
 ## Current Limitations
 - Text-based document loading and character-based chunking are implemented.
-- Integrated ingestion remains pending.
+- In-memory orchestration is implemented; persistence and enforcement remain pending.
 - OCR and advanced PDF layout extraction are unsupported.
 - Untrusted public file uploads are not supported yet.
 - Standalone read authorization exists; authentication, trusted policy storage

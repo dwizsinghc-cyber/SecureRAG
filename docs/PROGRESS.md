@@ -84,10 +84,9 @@ Status: In progress
 
 ### Remaining Components
 
-- Integration of chunking, duplicate detection and authorization
+- Persistent, permission-scoped duplicate detection and authorization enforcement
 - Trusted document policy storage and authentication
-- Ingestion pipeline
-- Automated ingestion tests
+- Persistence and retrieval integration
 
 ### Known Limitations
 
@@ -163,3 +162,21 @@ and authentication integration pending.
 - On 2026-12-11, 232 tests passed in 1.42 seconds. Ruff import ordering,
   linting and formatting checks and `git diff --check` passed; a narrow lint
   suppression preserves the requested ValueError for invalid grant types.
+
+### Phase 2.7: In-memory ingestion pipeline
+
+Status: Synchronous orchestration implemented; persistence and enforcement pending.
+
+- Validates a trusted user context, then loads, normalizes, fingerprints,
+  assigns owner-only permissions and chunks each document.
+- Returns an in-memory snapshot; callers must keep mutable content consistent
+  with its fingerprint. Stage errors propagate without a successful result.
+- Trusted callers must authorize uploads and supply trusted local paths. A valid
+  context does not authenticate a user and this is not a public upload endpoint.
+- Fingerprints do not grant access; no duplicate search or automatic merging is
+  performed. Permission-scoped persistent matching remains future work.
+- Chunk limits count characters, and large inputs or overlap can consume
+  substantial memory. Persistence, embeddings and retrieval enforcement are absent.
+- Use only synthetic or public documents until full enforcement is integrated.
+- On 2026-12-11, 257 tests passed in 1.94 seconds. Ruff import ordering,
+  linting and formatting checks and `git diff --check` passed.
