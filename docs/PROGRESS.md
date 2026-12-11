@@ -136,3 +136,15 @@ Status: Implemented; pipeline integration pending.
 - On 2026-12-11, pytest collected 110 tests: 110 passed in 1.75 seconds.
 - Ruff import ordering, full linting and formatting passed. Required ValueError
   behavior for invalid value types is retained with narrow lint suppressions.
+
+### Phase 2.6A: Structured content fingerprints
+
+Status: Standalone component implemented; integration pending.
+
+- SHA-256 schema version 1 fingerprints normalized structured extracted content,
+  including content type and segment boundaries, indices and page numbers.
+- Candidate matching preserves distinct document identities and requires trusted
+  caller scoping; it implements no authorization, global index, merge or deletion.
+- Fingerprints are not raw file hashes or semantic similarity measurements.
+- On 2026-12-11, 131 tests passed in 1.23 seconds; Ruff import ordering,
+  linting and formatting checks and `git diff --check` passed.

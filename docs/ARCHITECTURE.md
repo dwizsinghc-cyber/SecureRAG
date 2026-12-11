@@ -83,6 +83,24 @@ For a document of n characters, fixed chunking runs in O(n) time. Recursive
 splitting and merging are O(n) for the bounded separator passes, excluding the
 size of the returned chunks; overlap naturally increases returned data volume.
 
+### Structured content fingerprints
+
+File: app/ingestion/fingerprints.py
+
+Schema version 1 hashes canonical JSON containing content type and either
+normalized document text or ordered segment texts, indices and page numbers.
+Document identity and filenames are excluded: distinct document IDs can have
+the same content fingerprint without being merged. This represents normalized
+structured extracted content, not raw file bytes or semantic similarity.
+
+Computing a fingerprint takes O(n) time and space in the serialized content
+size. Candidate matching scans linearly and hashes each candidate, taking time
+proportional to their total content size. No persistent index is maintained.
+The trusted caller must scope candidates: global duplicate searches can reveal
+the existence of inaccessible documents. This utility does not authorize access.
+A future persistent index could be permission-scoped, with authorization enforced
+by the application. Pipeline integration remains planned.
+
 ### Domain Models
 
 File: app/core/models.py
