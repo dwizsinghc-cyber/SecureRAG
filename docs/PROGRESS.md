@@ -84,17 +84,15 @@ Status: In progress
 
 ### Remaining Components
 
-- Document chunking
-- Document metadata and permission ownership
-- Duplicate detection
+- Integration of chunking, duplicate detection and authorization
+- Trusted document policy storage and authentication
 - Ingestion pipeline
 - Automated ingestion tests
 
 ### Known Limitations
 
 - Scanned and password-protected PDFs are unsupported.
-- Chunking algorithms are not implemented.
-- Permission enforcement is not implemented.
+- Application-wide permission enforcement is not implemented.
 - Cross-object metadata consistency checks are pending.
 
 ### Phase 2.2: Document Loaders — Verification
@@ -148,3 +146,20 @@ Status: Standalone component implemented; integration pending.
 - Fingerprints are not raw file hashes or semantic similarity measurements.
 - On 2026-12-11, 131 tests passed in 1.23 seconds; Ruff import ordering,
   linting and formatting checks and `git diff --check` passed.
+
+### Phase 2.6B: Document read authorization
+
+Status: Standalone immutable models and read decision implemented; enforcement
+and authentication integration pending.
+
+- User context and document policies validate case-sensitive identifiers and
+  immutable grant sets. Ownership, individual and role grants are supported.
+- Decisions deny missing or invalid inputs, mismatched documents and different
+  tenants before considering grants; no implicit admin access exists.
+- Authentication and trusted policy storage must supply the data. Future
+  retrieval must enforce permissions and recheck before LLM context construction.
+- Matching fingerprints confer no permissions. Until enforcement is integrated,
+  use only synthetic or public test data for raw ingestion.
+- On 2026-12-11, 232 tests passed in 1.42 seconds. Ruff import ordering,
+  linting and formatting checks and `git diff --check` passed; a narrow lint
+  suppression preserves the requested ValueError for invalid grant types.

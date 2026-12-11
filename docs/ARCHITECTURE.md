@@ -101,6 +101,28 @@ the existence of inaccessible documents. This utility does not authorize access.
 A future persistent index could be permission-scoped, with authorization enforced
 by the application. Pipeline integration remains planned.
 
+### Document read authorization
+
+File: app/core/permissions.py
+
+Frozen `UserContext` holds a trusted user ID, tenant ID and tenant-scoped roles;
+frozen `DocumentPermissions` independently holds a document ID, tenant, owner,
+individual user grants and role grants. Identifiers and immutable grant sets are
+validated and case-sensitive. Authentication verifies identity; this standalone
+authorization function only evaluates trusted identity and policy data.
+
+The decision defaults to deny: it checks input types and the requested document
+ID, matches the policy to that document, and enforces tenant isolation before
+checking owner, individual user and role grants, in that order. No admin role or
+public access is implicit. Matching fingerprints never grant authorization.
+
+Identity, tenant membership and roles must eventually come from verified
+server-side authentication and trusted storage; document policies must come from
+trusted storage and be associated with the requested document. Enforcement must
+be integrated into candidate retrieval and rechecked before LLM context
+construction. This module does not yet enforce access across SecureRAG; raw
+ingestion remains restricted to synthetic or public test data until integration.
+
 ### Domain Models
 
 File: app/core/models.py
@@ -217,6 +239,7 @@ during answer generation.
 - Integrated ingestion remains pending.
 - OCR and advanced PDF layout extraction are unsupported.
 - Untrusted public file uploads are not supported yet.
-- Permission metadata and authorization are pending.
+- Standalone read authorization exists; authentication, trusted policy storage
+  and application-wide enforcement remain pending.
 - Cross-object metadata consistency checks are pending.
 - Database integration is pending.
