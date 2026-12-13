@@ -368,6 +368,11 @@ included in the unauthorized-chunk count. Leakage is measured against explicit
 fixture allowlists, independently of the retrieval SQL. These small synthetic
 results are illustrative, not a representative benchmark or security guarantee.
 
+The reported live-embedding run on 13 questions and 11 synthetic documents had
+Recall@5 and MRR@5 of 1.000/1.000 for vector, 0.500/0.500 for keyword, and
+1.000/1.000 for hybrid, with zero unauthorized chunks for each. Vector and
+hybrid tied; no latency result was reported.
+
 ### Permission-aware exact vector search
 
 `app/retrieval/vector_search.py` accepts a Psycopg connection, trusted
@@ -528,23 +533,20 @@ Document loaders preserve source information.
 Chunking operates on document segments
 independently of the original file format.
 
-Source metadata will support verifiable citations
-during answer generation.
+Source metadata supports application-controlled citation mapping during answer
+generation; citation validation does not prove factual support.
 
-## Planned V1 Architecture
+## V1 Status and Remaining Work
 
-- Phase 3 implements hosted embeddings, PostgreSQL, pgvector, transactions
-  and exact permission-aware vector retrieval.
-- Phase 4: Add a hosted LLM integration, citations, abstention, FastAPI and
-  simple JWT access tokens with established secure password-hashing libraries.
-  Deploy a working vector-based backend before hybrid retrieval. Swagger UI is
-  sufficient for the initial demo.
-- Phase 5: Add PostgreSQL full-text search using `tsvector`, GIN indexing and
-  `ts_rank`, then combine lexical and vector results with reciprocal rank fusion
-  (RRF). `ts_rank` is not BM25. Use a small manually labelled evaluation dataset
-  for Recall@K, MRR, latency and permission-leakage checks.
-- Phase 6: Complete integration testing, deployment improvements, documentation
-  and interview preparation; a minimal frontend is optional.
+- Phase 3: Hosted embeddings, PostgreSQL, pgvector, transactions and exact
+  permission-aware vector retrieval are implemented.
+- Phase 4: Hosted generation, citations, abstention, FastAPI and JWT are
+  implemented locally. Public deployment is outstanding; Swagger UI supports the
+  local demo.
+- Phase 5: PostgreSQL full-text search, RRF hybrid retrieval and a small synthetic
+  retrieval evaluation are implemented. Latency has not been measured.
+- Phase 6: Deployment improvements, further integration testing and interview
+  preparation remain; a minimal frontend is optional.
 
 Neon is the preferred managed PostgreSQL provider and Render the preferred web
 host, subject to verification of current limits. These are plans, not deployed
@@ -587,4 +589,5 @@ platforms, model training and elaborate frontend development.
   The API validates bearer tokens and active accounts; generation rechecks
   document authorization before assembling context.
 - Cross-object metadata consistency checks are pending.
-- Ingestion is not automatically persisted; database migrations are not implemented.
+- Standalone ingestion returns an in-memory snapshot; the upload endpoint persists
+  it. Database migrations are not implemented.

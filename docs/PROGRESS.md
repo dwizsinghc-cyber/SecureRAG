@@ -9,19 +9,19 @@ deliver application-wide authorization or persistent storage.
 
 - Phase 3 (implemented): Hosted embeddings, PostgreSQL, pgvector, transactions and
   permission-aware vector retrieval.
-- Phase 4 (in progress): Hosted LLM generation, citations, abstention, FastAPI,
-  JWT and early deployment of a working vector-based RAG backend.
-- Phase 5 (in progress): PostgreSQL full-text search using `tsvector`, GIN and
-  `ts_rank`, RRF hybrid retrieval and lightweight automated evaluation.
+- Phase 4 (implemented locally): Hosted LLM generation, citations, abstention,
+  FastAPI and JWT. Public deployment remains outstanding.
+- Phase 5 (implemented): PostgreSQL full-text search using `tsvector`, GIN and
+  `ts_rank`, RRF hybrid retrieval and lightweight retrieval evaluation.
 - Phase 6 (planned): Final integration testing, deployment improvements,
   documentation, an optional minimal frontend and interview preparation.
 
-Use hosted APIs with simple, replaceable provider integration, and established
-secure password-hashing libraries for planned authentication. PostgreSQL full-text
+The implementation uses hosted APIs and established password hashing for
+authentication. PostgreSQL full-text
 ranking is not BM25. Prefer Neon and Render for managed PostgreSQL and web hosting,
 subject to checking current limits. Swagger UI is enough for the first demo.
-Use a small manually labelled dataset for Recall@K, MRR, latency and permission
-leakage; no results have been measured or claimed here.
+The manually labelled synthetic dataset measures Recall@5, MRR@5 and permission
+leakage; latency has not been measured.
 
 Retain tenant isolation and enforce permissions before retrieval results reach
 the LLM, with a recheck before context assembly. Continue using synthetic or
@@ -49,7 +49,18 @@ Implemented a synthetic 13-question comparison of vector, keyword and hybrid
 retrieval, reporting document-level Recall@5, MRR@5 and unauthorized chunk counts
 against independent fixture allowlists. An isolated transaction-scoped schema is
 rolled back after each run. Gemini supplies embeddings only; generation is not used.
-Live retrieval quality remains unmeasured until the owner runs the evaluation.
+The owner reported the following live-embedding evaluation results:
+
+| Method | Recall@5 | MRR@5 | Unauthorized chunks |
+| --- | ---: | ---: | ---: |
+| Vector | 1.000 | 1.000 | 0 |
+| Keyword | 0.500 | 0.500 | 0 |
+| Hybrid | 1.000 | 1.000 | 0 |
+
+The dataset contains 13 synthetic questions and 11 documents. Quality averages
+exclude cases with no authorized relevant documents; leakage checks include them.
+Vector and hybrid tied on this small dataset. These results do not establish
+general retrieval quality or comprehensive security.
 The offline suite passed 405 tests with 10 database tests skipped. All 10
 PostgreSQL integration tests passed, including a synthetic-embedding harness run
 that verified rollback and zero fixture permission leaks. Ruff checks passed.
