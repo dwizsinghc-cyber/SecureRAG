@@ -9,8 +9,8 @@ deliver application-wide authorization or persistent storage.
 
 - Phase 3 (implemented): Hosted embeddings, PostgreSQL, pgvector, transactions and
   permission-aware vector retrieval.
-- Phase 4 (planned): Hosted LLM generation, citations, abstention, FastAPI, JWT
-  and early deployment of a working vector-based RAG backend.
+- Phase 4 (in progress): Hosted LLM generation, citations, abstention, FastAPI,
+  JWT and early deployment of a working vector-based RAG backend.
 - Phase 5 (planned): PostgreSQL full-text search using `tsvector`, GIN and
   `ts_rank`, RRF hybrid retrieval and lightweight automated evaluation.
 - Phase 6 (planned): Final integration testing, deployment improvements,
@@ -43,6 +43,60 @@ training and elaborate frontend development.
 The phase entries below preserve the status and verification history recorded at
 the time of each milestone; historical pending notes are not current status.
 
+### Phase 4.2 — Local API complete
+
+The project owner reported successful live HTTP verification using a synthetic
+handbook. Health returned HTTP 200, Swagger UI and OpenAPI worked, and document
+upload returned HTTP 201 for `api_handbook.txt` with one chunk. Three questions
+returned HTTP 200, `abstained=false` and valid handbook citations. The answers
+covered 25 annual leave days, INR 15,000 in yearly learning allowance, and
+25 annual leave days together with 12 sick leave days. An unrelated Neptune
+question returned HTTP 200 with no citations and `abstained=true`. An empty
+question returned HTTP 422 with a safe validation error.
+
+The latest reported automated verification was 343 offline tests passed,
+5 PostgreSQL integration tests passed, and Ruff lint, formatting and pip check
+passed. Authentication and complete HTTP request-size protection remain
+outstanding. The fixed development identity is intended for local use.
+
+### Phase 4.2.3 — Local question-answering endpoint
+
+Implemented `POST /questions` with configured question validation, the existing
+development identity and the existing retrieval and generation pipeline. The API
+returns trusted citation metadata and distinguishes successful abstention from
+dependency errors. The project owner subsequently verified the endpoint live.
+
+The offline suite passed 343 tests with 5 opt-in database tests skipped. All 5
+PostgreSQL integration tests passed. Ruff lint and formatting and pip check
+passed. API tests mock providers; they do not establish live Gemini behavior.
+
+### Phase 4.2.2 — Local document upload
+
+Implemented multipart document upload with a fixed development-only identity,
+filename validation, bounded temporary file copying, existing ingestion and
+embedding services, and transactional persistence. The client receives document
+ID, filename and chunk count. Multipart parsing precedes the file-size check.
+The temporary identity is not authentication and the endpoint is local only.
+
+On Python 3.14.3, python-multipart 0.0.34 installed. The offline suite passed
+334 tests and skipped 5 opt-in database tests; all 5 PostgreSQL integration
+tests passed. Ruff lint, formatting and pip check passed. API tests use synthetic
+documents and mocked embedding and database dependencies. The project owner
+subsequently reported a successful live HTTP 201 upload of a synthetic handbook.
+
+### Phase 4.2.1 — Local FastAPI foundation
+
+Implemented a local FastAPI application, a Pydantic liveness response and
+automatic OpenAPI and Swagger UI documentation. Health checks do not connect
+to PostgreSQL or Gemini and do not establish dependency readiness. API
+authentication, document and question-answering endpoints remain planned.
+
+On Python 3.14.3, the offline suite passed 323 tests with 5 opt-in database
+tests skipped. Ruff lint and formatting, pip check and git diff check passed.
+Editable installation required package discovery to explicitly include the
+application and scripts, because the existing `sample_data/` directory was
+otherwise discovered as a top-level package.
+
 ### Phase 4.1 — Grounded answer generation
 
 Implemented synchronous Gemini generation with a current database authorization
@@ -52,11 +106,12 @@ synthetic source, but response validation rejected the answer because it omitted
 inline markers. The configurable default is now Gemini 3.1 Flash-Lite. Google
 documents structured output and a free tier, subject to account availability and
 quotas, and lists May 7, 2027 as its shutdown date. The complete live smoke test
-remains pending after the citation-formatting correction.
+was subsequently reported successful by the project owner, including
+permission-aware generation, citations and abstention.
 
 After the correction, the offline suite passed 321 tests with 5 opt-in tests
 skipped, and all 5 PostgreSQL integration tests passed. Ruff lint, formatting
-and `git diff --check` passed. The corrected live smoke test has not yet run.
+and `git diff --check` passed.
 
 On 2026-12-13, the offline suite passed 319 tests with 5 database tests skipped.
 All 5 opt-in PostgreSQL integration tests passed, including a current-text and

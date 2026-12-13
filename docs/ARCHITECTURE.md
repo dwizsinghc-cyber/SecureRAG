@@ -18,6 +18,43 @@ maintaining separation of responsibilities.
 
 ## Current Components
 
+### Local API
+
+Phase 4.2 is complete for the local API scope. The project owner verified
+health, documentation, synthetic document upload, cited answers, abstention and
+empty-question validation through HTTP. Authentication and complete HTTP
+request-size protection remain outstanding.
+
+`app/main.py` creates the FastAPI application and exposes `GET /health`.
+`app/api/schemas.py` defines its Pydantic response. FastAPI generates OpenAPI
+and Swagger UI documentation. The liveness response requires no external
+services or credentials and does not report PostgreSQL or Gemini readiness.
+The application is currently intended for localhost development. Authentication
+remains planned.
+
+`POST /documents` uses FastAPI's multipart upload and a fixed server-controlled
+development identity. The dependency rejects access outside development mode.
+The endpoint validates the original filename, copies data incrementally to a
+server-controlled temporary directory, applies the loader's 10 MiB limit, and
+reuses ingestion, Gemini embeddings and transactional PostgreSQL persistence.
+The upload-reported MIME type is not used to select a loader. The file, temporary
+directory, embedding client and database connection are closed after use.
+The client receives only the ID, original filename and chunk count.
+
+The fixed identity does not authenticate a caller. This interface is intended
+only for localhost and synthetic or public documents. Multipart parsing happens
+before the endpoint's bounded copy, so the file-size check is not a complete
+pre-parsing HTTP request-size limit. No public upload security is provided.
+
+`POST /questions` validates a JSON question against the configured character
+limit and invokes the existing synchronous question-answering pipeline with the
+same fixed development identity. The pipeline performs permission-aware retrieval,
+rechecks current access and resolves citations from trusted source metadata.
+Clients receive the answer, citation metadata and abstention flag. Valid
+abstentions return HTTP 200; provider, authorization-check and database failures
+produce error responses. Request validation responses do not echo the question.
+The provider clients and database connection are closed on success and failure.
+
 ### Document Loaders
 
 File: app/ingestion/loaders.py
@@ -384,6 +421,7 @@ platforms, model training and elaborate frontend development.
 - File access and PDF parsing are not isolated from untrusted inputs; use only
   synthetic or public documents. Character limits are not tokenizer-aware.
 - Retrieval trusts the supplied identity and stored document grants.
-  Authentication and the context-assembly recheck remain pending.
+  Authentication remains pending; generation rechecks authorization before
+  assembling context.
 - Cross-object metadata consistency checks are pending.
 - Ingestion is not automatically persisted; database migrations are not implemented.

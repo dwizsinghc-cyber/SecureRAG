@@ -12,8 +12,62 @@ preprocessing, character-based chunking, structured fingerprints, standalone
 permission models and read decisions, an in-memory ingestion pipeline, and chunk
 output budgets. Phase 3 adds Gemini embeddings, transactional persistence and
 exact vector retrieval scoped to a trusted user's tenant and document grants.
-Phase 4.1 adds synchronous grounded-answer generation. Authentication and
-backend deployment remain planned.
+Phase 4.1 adds synchronous grounded-answer generation. Phase 4.2's local API is
+complete and has been manually verified. Authentication and backend deployment
+remain planned.
+
+## Local API
+
+In Windows Git Bash, activate the existing virtual environment, install the
+project, and start the local server:
+
+```bash
+source .venv/Scripts/activate
+python -m pip install -e '.[dev]'
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Open Swagger UI at http://127.0.0.1:8000/docs and the OpenAPI document at
+http://127.0.0.1:8000/openapi.json. `GET /health` returns `{"status":"ok"}`
+for application liveness. This check does not establish PostgreSQL or Gemini
+readiness. The API is for local development; authentication remains planned.
+
+`POST /documents` accepts one TXT, Markdown or PDF file as multipart form data.
+It ingests the file, embeds its chunks and persists the result transactionally.
+It returns the document ID, original filename and chunk count. Uploads use the
+fixed development identity `local-user` in `local-tenant`. This identity is
+enabled only when `APP_ENV=development` and does not authenticate callers.
+Keep the server bound to localhost and use synthetic or public documents.
+
+For a manual synthetic upload, set `GEMINI_API_KEY` and `POSTGRES_PASSWORD`
+privately in the server's environment before starting it. With the server running,
+open Swagger UI, expand `POST /documents`, choose **Try it out**, select a
+synthetic file and select **Execute**. Alternatively, from another Git Bash:
+
+```bash
+printf 'Synthetic policy: 20 days annual leave.\n' > synthetic-upload.txt
+curl -X POST -F 'file=@synthetic-upload.txt' http://127.0.0.1:8000/documents
+rm synthetic-upload.txt
+```
+
+The 10 MiB limit is enforced while copying the parsed upload. Multipart parsing
+can consume resources before that check, so it is not a complete HTTP request-size
+limit. The API is unsuitable for public deployment.
+
+`POST /questions` accepts JSON such as
+`{"question":"How many days of annual paid leave are available?"}`. It uses
+the same development identity as uploads and returns `answer`, `citations`
+and `abstained`. Each citation contains its source ID, chunk ID, document ID,
+filename and optional page number. Both an answer and an evidence-based
+abstention return HTTP 200. Provider and database failures return error responses.
+
+To test with the uploaded synthetic handbook, start the server with the private
+Gemini and database credentials described above. In Swagger UI expand
+`POST /questions`, select **Try it out**, enter the JSON question and select
+**Execute**. In the project owner's live check, three questions about the
+synthetic handbook returned cited answers covering 25 annual leave days,
+12 sick leave days and an INR 15,000 learning allowance. An unrelated question
+abstained, and an empty question returned a safe HTTP 422 response.
 
 The generation workflow embeds a question, retrieves permitted chunks, rechecks
 their current permissions and text, then sends bounded JSON evidence to Gemini.
@@ -40,7 +94,8 @@ POSTGRES_PASSWORD="$(docker compose exec -T postgres printenv POSTGRES_PASSWORD)
 
 The script sends synthetic data to Gemini, checks the submitted context for
 private and cross-tenant markers, and removes its own inserted records. Model
-answers and abstention can vary. Live generation verification is pending.
+answers and abstention can vary. The project owner reports that the live
+permission-aware generation, citation and abstention smoke test succeeded.
 
 PostgreSQL persistence stores each ingestion snapshot and its chunk embeddings
 in one transaction. A manual workflow connects ingestion, embeddings and search.
