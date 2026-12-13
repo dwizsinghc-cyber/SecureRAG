@@ -16,3 +16,15 @@ class UnsupportedFileTypeError(IngestionError):
 
 class EmbeddingError(SecureRAGError):
     """Raised when embedding generation fails."""
+
+
+class GenerationError(SecureRAGError):
+    """Raised when the generation provider fails."""
+
+
+class InvalidGenerationError(GenerationError):
+    """Raised when a model response fails validation."""
+
+
+class AuthorizationRecheckError(SecureRAGError):
+    """Raised when current document permissions cannot be checked."""

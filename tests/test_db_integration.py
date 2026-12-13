@@ -12,6 +12,7 @@ from app.core.models import Chunk, Document, DocumentSegment
 from app.core.permissions import DocumentPermissions, UserContext, can_read_document
 from app.db.connection import connect_database, initialize_schema
 from app.db.repository import persist_document
+from app.generation.context import recheck_sources
 from app.ingestion.fingerprints import compute_content_hash
 from app.ingestion.pipeline import IngestionResult
 from app.retrieval.vector_search import search_chunks
@@ -190,3 +191,22 @@ def test_retrieval_enforces_policy_before_ranking(isolated_schema):
                 if can_read_document(context, policy.document_id, policy)
             }
             assert {hit.document_id for hit in hits} == expected
+
+
+def test_generation_recheck_observes_revocation_and_current_text(isolated_schema):
+    result = sample_result()
+    reader = UserContext("reader", "tenant")
+    with open_in_schema(isolated_schema) as connection:
+        initialize_schema(connection)
+        persist_document(connection, result, [[1.0] + [0.0] * 767] * 2)
+        hits = search_chunks(connection, reader, [1.0] + [0.0] * 767, 5)
+        connection.execute(
+            "UPDATE chunks SET text = %s WHERE id = %s",
+            ("new evidence", hits[0].chunk_id),
+        )
+        assert recheck_sources(connection, reader, hits)[0].text == "new evidence"
+        connection.execute(
+            "DELETE FROM document_grants WHERE document_id = %s AND grant_type = 'user'",
+            (result.document.id,),
+        )
+        assert recheck_sources(connection, reader, hits) == []

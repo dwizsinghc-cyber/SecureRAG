@@ -187,6 +187,33 @@ nonfinite values and zero vectors. It bounds vector norms to the inclusive range
 Unit-normalized Gemini embeddings fall within this range. Direct SQL writes
 bypass the repository check.
 
+### Grounded generation
+
+`app/generation/pipeline.py` embeds the question, retrieves permitted chunks
+and rechecks tenant, owner, user and role access with a parameterized database
+query. The recheck fetches current text and metadata in retrieval order.
+It then serializes evidence as bounded JSON with temporary source IDs. The
+application maps those IDs to chunk, document, filename and page metadata.
+Sources that exceed the remaining budget are skipped.
+
+Gemini receives separate system instructions and JSON source data and returns
+structured JSON. The application validates the fields, response size, inline
+markers and citation ID set, and resolves citations from its own mapping. Empty
+context and model abstention return a standard abstention. Invalid output and
+provider or authorization-check failures raise distinct controlled errors.
+If valid structured IDs have no inline markers, markers are appended in ID order.
+This provides answer-level attribution rather than precise claim-level attribution.
+Citation validation does not verify factual support or prevent prompt injection.
+The configurable default is `gemini-3.1-flash-lite`, with Google-documented
+structured output and free-tier text generation subject to project quotas.
+Google lists May 7, 2027 as its shutdown date.
+
+Access checks are application-enforced and can race with a subsequent
+permission or content change. Callers must provide trusted identity and use
+normal read-committed database snapshots. Gemini receives the question and
+authorized evidence, and free-tier data may be used to improve products.
+Use synthetic or public data until the full security workflow is ready.
+
 ### Gemini embedding service
 
 File: app/embeddings/service.py
@@ -350,7 +377,7 @@ platforms, model training and elaborate frontend development.
 
 ## Current Limitations
 - Text-based document loading and character-based chunking are implemented.
-- The manual smoke script orchestrates ingestion through retrieval. Running
+- The manual smoke scripts orchestrate ingestion through retrieval and generation. Running
   ingestion on its own still returns an in-memory snapshot.
 - OCR and advanced PDF layout extraction are unsupported.
 - Untrusted public file uploads are not supported yet.

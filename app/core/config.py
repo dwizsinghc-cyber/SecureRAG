@@ -18,6 +18,11 @@ class Settings:
     postgres_db: str = "securerag"
     postgres_user: str = "securerag"
     postgres_password: str | None = field(default=None, repr=False)
+    generation_model: str = "gemini-3.1-flash-lite"
+    retrieval_top_k: int = 5
+    max_context_chars: int = 20000
+    max_question_chars: int = 2000
+    max_output_tokens: int = 1024
 
 
 def load_settings() -> Settings:
@@ -33,8 +38,22 @@ def load_settings() -> Settings:
 
     try:
         postgres_port = int(os.getenv("POSTGRES_PORT", "5433"))
+        retrieval_top_k = int(os.getenv("RETRIEVAL_TOP_K", "5"))
+        max_context_chars = int(os.getenv("MAX_CONTEXT_CHARS", "20000"))
+        max_question_chars = int(os.getenv("MAX_QUESTION_CHARS", "2000"))
+        max_output_tokens = int(os.getenv("MAX_OUTPUT_TOKENS", "1024"))
     except ValueError:
-        raise ConfigurationError("Invalid POSTGRES_PORT") from None
+        raise ConfigurationError("Invalid numeric configuration") from None
+
+    generation_model = os.getenv("GENERATION_MODEL", "gemini-3.1-flash-lite")
+    if (
+        not generation_model.strip()
+        or not 1 <= retrieval_top_k <= 100
+        or not 2 <= max_context_chars <= 200000
+        or not 1 <= max_question_chars <= 20000
+        or not 1 <= max_output_tokens <= 8192
+    ):
+        raise ConfigurationError("Invalid generation configuration")
 
     if embedding_model != "gemini-embedding-001":
         raise ConfigurationError("Unsupported embedding model")
@@ -67,4 +86,9 @@ def load_settings() -> Settings:
         postgres_db=os.getenv("POSTGRES_DB", "securerag"),
         postgres_user=os.getenv("POSTGRES_USER", "securerag"),
         postgres_password=os.getenv("POSTGRES_PASSWORD") or None,
+        generation_model=generation_model,
+        retrieval_top_k=retrieval_top_k,
+        max_context_chars=max_context_chars,
+        max_question_chars=max_question_chars,
+        max_output_tokens=max_output_tokens,
     )

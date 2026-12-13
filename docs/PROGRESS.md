@@ -43,6 +43,26 @@ training and elaborate frontend development.
 The phase entries below preserve the status and verification history recorded at
 the time of each milestone; historical pending notes are not current status.
 
+### Phase 4.1 — Grounded answer generation
+
+Implemented synchronous Gemini generation with a current database authorization
+recheck, bounded context, validated source IDs and abstention. The project owner
+observed structured generation with Gemini 3.1 Flash-Lite and an authorized
+synthetic source, but response validation rejected the answer because it omitted
+inline markers. The configurable default is now Gemini 3.1 Flash-Lite. Google
+documents structured output and a free tier, subject to account availability and
+quotas, and lists May 7, 2027 as its shutdown date. The complete live smoke test
+remains pending after the citation-formatting correction.
+
+After the correction, the offline suite passed 321 tests with 5 opt-in tests
+skipped, and all 5 PostgreSQL integration tests passed. Ruff lint, formatting
+and `git diff --check` passed. The corrected live smoke test has not yet run.
+
+On 2026-12-13, the offline suite passed 319 tests with 5 database tests skipped.
+All 5 opt-in PostgreSQL integration tests passed, including a current-text and
+grant-revocation recheck. Ruff lint and formatting checks passed. Mocked tests do
+not prove prompt-injection resistance or factual grounding.
+
 ### Phase 3.5 — Permission-aware exact vector retrieval
 
 Implemented the supplied SQL policy and the manual ingestion-to-retrieval

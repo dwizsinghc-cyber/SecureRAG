@@ -12,7 +12,35 @@ preprocessing, character-based chunking, structured fingerprints, standalone
 permission models and read decisions, an in-memory ingestion pipeline, and chunk
 output budgets. Phase 3 adds Gemini embeddings, transactional persistence and
 exact vector retrieval scoped to a trusted user's tenant and document grants.
-Authentication, generation and backend deployment remain planned.
+Phase 4.1 adds synchronous grounded-answer generation. Authentication and
+backend deployment remain planned.
+
+The generation workflow embeds a question, retrieves permitted chunks, rechecks
+their current permissions and text, then sends bounded JSON evidence to Gemini.
+It validates citation IDs and resolves them to database metadata. It abstains
+without a generation call when no usable sources remain. Citation validation does
+not establish factual correctness or semantic support. When a model supplies
+valid structured citation IDs without inline markers, the application appends
+markers at the end of the answer. Those markers provide answer-level attribution
+and do not establish precise claim-level attribution.
+
+The default generation model is `gemini-3.1-flash-lite`, configurable with
+`GENERATION_MODEL`. Google lists structured output and free-tier text generation
+for this model, subject to project availability and quotas. Google lists
+May 7, 2027 as its shutdown date.
+
+Set the settings in `.env.example` as environment variables. With Gemini and
+PostgreSQL credentials set privately and the schema initialized, run this
+synthetic live check from Git Bash:
+
+```bash
+POSTGRES_PASSWORD="$(docker compose exec -T postgres printenv POSTGRES_PASSWORD)" \
+  python -m scripts.check_generation
+```
+
+The script sends synthetic data to Gemini, checks the submitted context for
+private and cross-tenant markers, and removes its own inserted records. Model
+answers and abstention can vary. Live generation verification is pending.
 
 PostgreSQL persistence stores each ingestion snapshot and its chunk embeddings
 in one transaction. A manual workflow connects ingestion, embeddings and search.
@@ -105,7 +133,7 @@ limits. Planned authentication uses JWT access tokens and established secure
 password-hashing libraries.
 
 Vector search enforces tenant and document permissions in SQL before the result
-limit. Future context assembly must recheck access before sending text to an LLM.
+limit. Generation rechecks the database before assembling context.
 Use synthetic or public documents while security
 is incomplete, and verify external API data-handling policies before processing
 sensitive documents.
