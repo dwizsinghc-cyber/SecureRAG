@@ -25,8 +25,58 @@ and no citations or confidential budget information. Their attribution to Bob
 and Charlie follows the reported test sequence. Manual malformed-token rejection
 remains pending; automated token verification tests passed.
 
-Deployment prerequisites include login rate limiting, complete HTTP request-size
-protection, secure environment configuration and HTTPS.
+Deployment prerequisites include connection-level resource controls, secure
+environment configuration and HTTPS.
+
+## Local Docker execution
+
+A Docker image contains the application and its dependencies. A container is a
+running instance of that image. Local Python execution uses the virtual
+environment, while the application container uses Python 3.14 and connects to
+PostgreSQL at `postgres:5432` on the Compose network. Windows-host connections
+continue to use `127.0.0.1:5433`. PostgreSQL data remains in the named volume.
+
+From Git Bash, with Docker Desktop running, keep `POSTGRES_PASSWORD`,
+`JWT_SECRET_KEY` and `GEMINI_API_KEY` private in the ignored `.env` file or
+exported environment. The app profile must be selected explicitly. Compose
+passes the JWT and Gemini values at runtime. Production startup requires both
+values and valid explicit database settings. Development mode can start without
+them, while readiness reports unavailable configuration.
+
+```bash
+docker compose up -d postgres
+docker compose build app
+docker compose exec -T postgres psql -U securerag -d securerag -c 'CREATE EXTENSION IF NOT EXISTS vector;'
+docker compose --profile app run --rm --no-deps app python -m app.db.connection
+docker compose --profile app up -d app
+docker compose --profile app ps
+curl http://127.0.0.1:8000/health
+docker compose --profile app logs --tail 50 app
+docker compose stop app
+```
+
+The vector command and initializer create missing objects without migrating
+existing table definitions. The app waits for PostgreSQL's health check and binds
+host port 8000 to localhost. Its health check reports application liveness only.
+Stopping the app leaves PostgreSQL and its volume running. The image runs as a
+non-root user with one Uvicorn worker and proxy headers disabled. Rate-limit
+counters are process-local and reset when the app container restarts.
+
+To run the app profile with production configuration, provide the existing
+database password, JWT secret and Gemini key privately in `.env` or the
+environment, then run:
+
+```bash
+APP_ENV=production docker compose --profile app up -d app
+curl -i http://127.0.0.1:8000/health
+curl -i http://127.0.0.1:8000/ready
+```
+
+Production startup validates local settings without contacting Gemini and disables
+Swagger UI, ReDoc and OpenAPI. `/health` reports process liveness. `/ready`
+validates essential settings and runs a database connectivity query with a
+five-second deadline. Readiness does not verify Gemini availability, API-key
+validity or complete database schema correctness.
 
 Phase 4.3.1 adds tenant-scoped user storage and Argon2id password hashing.
 Apply the additive users table to the existing local database in Git Bash:
@@ -78,8 +128,22 @@ Set a private `JWT_SECRET_KEY` before starting the server.
 It returns `access_token` and `token_type` (`bearer`) for valid active
 accounts. Missing accounts, wrong tenants or passwords, and disabled accounts
 receive the same HTTP 401 response. Token responses include
-`Cache-Control: no-store`. Login rate limiting remains outstanding. Dummy
-password verification reduces an obvious timing difference.
+`Cache-Control: no-store`. Dummy password verification reduces an obvious
+timing difference.
+
+The in-memory sliding-window limiter permits five login attempts per client IP,
+five document requests per authenticated tenant/user and 15 question requests
+per authenticated tenant/user, each per 60 seconds. Failed login attempts
+count. Exceeding a limit returns HTTP 429 with `Retry-After`. The limiter holds
+at most 10,000 identity-policy entries and denies new entries while all slots are
+active. Expired entries are removed; active entries are not evicted.
+
+Counters are local to each process and reset on restart. Multiple workers do not
+share limits. The limiter uses the client address supplied by the ASGI server
+and does not parse forwarded headers. For local Uvicorn, disable proxy headers
+as shown below. Behind a proxy, configure the server to trust forwarded headers
+only from explicitly trusted proxies. Slow connections, distributed traffic and
+aggregate resource exhaustion remain risks.
 
 `POST /documents` and `POST /questions` require a bearer token and an active
 account. `GET /health` and `POST /auth/login` remain public. In Swagger UI,
@@ -95,7 +159,7 @@ project, and start the local server:
 ```bash
 source .venv/Scripts/activate
 python -m pip install -e '.[dev]'
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-proxy-headers
 ```
 
 Open Swagger UI at http://127.0.0.1:8000/docs and the OpenAPI document at
@@ -120,10 +184,17 @@ curl -X POST -H "Authorization: Bearer $SECURERAG_ACCESS_TOKEN" -F 'file=@synthe
 rm synthetic-upload.txt
 ```
 
-Set `SECURERAG_ACCESS_TOKEN` privately before running the curl example. The
-10 MiB limit is enforced while copying the parsed upload. Multipart parsing
-can consume resources before that check, so it is not a complete HTTP request-size
-limit. The API is unsuitable for public deployment.
+Set `SECURERAG_ACCESS_TOKEN` privately before running the curl example. Pure
+ASGI middleware checks HTTP bodies before request parsing. Login, questions and
+other routes allow up to 16 KiB. Document uploads allow 11 MiB, including
+1 MiB of multipart overhead above the 10 MiB file limit. The loader and upload
+endpoint still enforce the 10 MiB file limit. Oversized bodies receive HTTP 413;
+invalid or duplicate Content-Length headers receive HTTP 400.
+
+The middleware reads incrementally and spools bodies larger than 64 KiB to
+temporary storage before processing. Per-request limits do not address slow
+connections, aggregate concurrent disk use or distributed denial-of-service
+attacks. The API is unsuitable for public deployment.
 
 `POST /questions` accepts JSON such as
 `{"question":"How many days of annual paid leave are available?"}`. It uses

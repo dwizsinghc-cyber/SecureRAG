@@ -19,7 +19,7 @@ from app.main import app
 @pytest.fixture
 def auth_setup(monkeypatch):
     monkeypatch.setenv("JWT_SECRET_KEY", "synthetic-signing-secret-" * 3)
-    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("APP_ENV", "testing")
     settings = load_settings()
     account = UserAccount("tenant", "alice", "unused", user_id="stored-id")
     state = {"user": account, "closed": 0}

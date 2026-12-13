@@ -43,6 +43,70 @@ training and elaborate frontend development.
 The phase entries below preserve the status and verification history recorded at
 the time of each milestone; historical pending notes are not current status.
 
+### Phase 4.4.4 — Production configuration and readiness
+
+Production lifespan startup validates JWT, Gemini and explicit PostgreSQL
+configuration and resource-limit constants. Production documentation endpoints
+are disabled. The public readiness endpoint checks settings and database
+connectivity with a five-second deadline. It does not check Gemini availability,
+API-key validity or complete database schema correctness.
+
+Psycopg's asynchronous connection check initially failed on Windows' default
+Proactor event loop. The readiness check now uses a selector event loop in a
+worker thread on Windows. The subsequent read-only PostgreSQL readiness test
+passed. Live Gemini requests were not made.
+
+The offline suite passed 398 tests with 8 opt-in database tests skipped. All 8
+PostgreSQL integration tests passed. Ruff lint, formatting and pip check passed.
+The application image built successfully. A disposable production-mode container
+using synthetic JWT and Gemini values returned HTTP 200 for ASGI liveness and
+database readiness and HTTP 404 for Swagger UI. Container pip check and Compose
+configuration validation passed. The persistent application service was not
+started.
+
+### Phase 4.4.3 — Local application container
+
+Built the app image using Python 3.14 slim and added an opt-in Compose app
+service alongside the existing PostgreSQL service and volume. Disposable
+containers reported Python 3.14.11, UID 10001, writable temporary storage,
+successful application imports and no broken pip requirements. A one-off
+container connected to PostgreSQL and returned 1 for `SELECT 1`. An in-container
+ASGI health request returned HTTP 200. Compose configuration validation passed.
+
+The app service itself was not started because a JWT secret was unavailable in
+the current environment. A network HTTP health check against that service remains
+pending. The offline suite passed 387 tests with 7 database tests skipped, and
+all 7 opt-in PostgreSQL integration tests passed. Ruff lint, formatting and pip
+check passed.
+
+### Phase 4.4.2 — Process-local rate limiting
+
+Implemented locked, in-memory sliding windows for login by ASGI client IP and
+document and question requests by authenticated tenant/user. Limits are 5, 5
+and 15 requests per 60 seconds, respectively. The limiter tracks at most 10,000
+active identity-policy entries and rejects new entries while full. It returns
+HTTP 429 with Retry-After. Counters are per process and reset on restart.
+Trusted proxy configuration, connection-level controls and protection against
+distributed traffic remain deployment concerns.
+
+The offline suite passed 387 tests with 7 opt-in database tests skipped. All 7
+PostgreSQL integration tests passed. Ruff lint, formatting and pip check passed.
+Manual rate-limit verification remains pending.
+
+### Phase 4.4.1 — HTTP request-size protection
+
+Added pure ASGI middleware that validates Content-Length, counts incoming body
+bytes and spools bounded requests before application parsing. Login, questions
+and default requests are limited to 16 KiB; document uploads are limited to
+11 MiB including multipart overhead. The existing 10 MiB per-file limit remains.
+Malformed or duplicate Content-Length headers and length mismatches receive
+HTTP 400; oversized requests receive HTTP 413. Slow connections, concurrent
+temporary storage and distributed traffic remain operational limitations.
+
+The offline suite passed 380 tests with 7 opt-in database tests skipped. All 7
+PostgreSQL integration tests passed. Ruff lint, formatting and pip check passed.
+Manual HTTP verification remains pending.
+
 ### Phase 4.3 — Authentication complete
 
 The project owner reported three active synthetic accounts. Unauthenticated
@@ -59,8 +123,8 @@ tests passed. The latest reported verification was 371 offline tests passed,
 7 PostgreSQL integration tests passed, and Ruff lint, formatting, pip check and
 `git diff --check` passed.
 
-Deployment prerequisites include login rate limiting, complete HTTP request-size
-protection, secure environment configuration and HTTPS.
+At the time, deployment prerequisites included login rate limiting, HTTP
+request-size protection, secure environment configuration and HTTPS.
 
 ### Phase 4.3.4 — Authenticated endpoint protection
 

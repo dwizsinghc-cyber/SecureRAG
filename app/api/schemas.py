@@ -18,6 +18,10 @@ class HealthResponse(BaseModel):
     status: Literal["ok"] = "ok"
 
 
+class ReadinessResponse(BaseModel):
+    status: Literal["ready", "not ready"]
+
+
 class DocumentUploadResponse(BaseModel):
     """Metadata for a successfully persisted upload."""
 

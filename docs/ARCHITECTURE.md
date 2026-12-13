@@ -18,14 +18,51 @@ maintaining separation of responsibilities.
 
 ## Current Components
 
+### Container execution
+
+The Dockerfile builds an application image from the official Python 3.14 slim
+base and project runtime dependencies. It runs Uvicorn as a non-root user with
+one worker and proxy headers disabled. Temporary storage supports request spooling
+and uploads. An image is a packaged filesystem and configuration; a container is
+an instance of it.
+
+The Compose app profile is opt-in. The app waits for the PostgreSQL health check,
+connects to `postgres:5432` on the Compose network and publishes port 8000 only
+on host loopback. Host PostgreSQL access remains `127.0.0.1:5433`. Database
+storage uses the existing named volume. Runtime environment variables supply
+secrets, which are excluded from the build context. Production startup requires
+JWT, Gemini and explicit database settings.
+Schema initialization is an explicit, non-destructive command and requires the
+vector extension. The app health check measures liveness, not dependency readiness.
+One worker keeps the in-memory rate limiter in a single process; counters still
+reset on restart and are not shared across containers.
+
+### Production startup and readiness
+
+`app/main.py` configures documentation routes when the app is created and
+validates production settings during FastAPI lifespan startup. A change of
+production mode between construction and startup fails closed. Production
+requires a valid JWT configuration, Gemini key and explicit PostgreSQL settings.
+Startup checks the existing resource-limit constants without contacting Gemini.
+Swagger UI, ReDoc and OpenAPI are disabled in production. Development retains
+documentation and can start without external credentials.
+
+`GET /health` is a liveness check. `GET /ready` validates essential settings
+and runs `SELECT 1` using a five-second overall deadline; failures return a
+generic HTTP 503 response. On Windows, the database probe uses a selector event
+loop in a worker thread because Psycopg does not support the default Proactor
+loop. Readiness does not check Gemini availability, API-key validity or complete
+schema correctness. HTTPS, deployment configuration and broader operational
+controls remain necessary.
+
 ### Access tokens
 
 Phase 4.3 is complete for the current authentication scope. The reported live
 checks confirmed bearer challenges, an authorized cited answer and two subsequent
 abstentions in the planned isolation sequence. Manual malformed-token rejection
-remains pending; automated token verification tests passed. Login rate limiting,
-complete HTTP request-size protection, secure environment configuration and
-HTTPS remain deployment prerequisites.
+remains pending; automated token verification tests passed. Connection-level
+resource controls, secure environment configuration and HTTPS
+remain deployment prerequisites.
 
 `app/auth/tokens.py` creates HS256-signed tokens containing `sub`,
 `tenant_id`, `iat`, `exp`, `iss` and `aud`. The default lifetime is
@@ -38,8 +75,8 @@ requires at least 32 UTF-8 bytes; its entropy depends on how it is generated.
 JWT payloads are encoded and readable by token holders. The login endpoint checks
 the tenant-scoped account, verifies the password and active status, and signs a
 token from the stored identity. Missing accounts receive a dummy password check.
-Login failures share a generic response. Login rate limiting remains outstanding,
-and timing differences are still possible. The document and question endpoints
+Login failures share a generic response, and timing differences are still
+possible. The document and question endpoints
 require a bearer token. Each request verifies the token and loads the matching
 active account by user and tenant ID. The resulting trusted context has no roles.
 
@@ -69,8 +106,27 @@ not automatically associated with a stored account or accessible to new accounts
 
 Phase 4.2 is complete for the local API scope. The project owner verified
 health, documentation, synthetic document upload, cited answers, abstention and
-empty-question validation through HTTP. Login rate limiting and complete HTTP
-request-size protection remain outstanding.
+empty-question validation through HTTP. Connection-level resource controls remain
+outstanding.
+
+### In-memory rate limits
+
+`app/api/rate_limit.py` uses per-policy deques of monotonic timestamps under a
+lock. Each request removes expired entries and timestamps before checking its
+sliding 60-second window. Login is limited to five requests per ASGI client IP;
+after authentication, document uploads allow five requests and questions allow
+15 requests per tenant/user. Login middleware runs after body-size enforcement
+and before login parsing and account lookup. Protected limits run after account
+authentication and before endpoint work. Health has no rate limit.
+
+The limiter stores hashes of identity tuples and at most 10,000 active
+identity-policy entries. It denies new entries when full, without evicting active
+entries, until the earliest entry expires. A denial returns 429 and `Retry-After`.
+State is process-local, resets on restart and is not coordinated across workers.
+The application does not parse forwarded headers. The ASGI server must only trust
+proxy headers from explicitly trusted proxies. Local Uvicorn runs with proxy
+headers disabled. Slow or distributed traffic and aggregate resource exhaustion
+remain possible.
 
 `app/main.py` creates the FastAPI application and exposes `GET /health`.
 `app/api/schemas.py` defines its Pydantic response. FastAPI generates OpenAPI
@@ -87,8 +143,24 @@ directory, embedding client and database connection are closed after use.
 The client receives only the ID, original filename and chunk count.
 
 This interface is intended only for localhost and synthetic or public documents.
-Multipart parsing happens before the endpoint's bounded copy, so the file-size check is not a complete
-pre-parsing HTTP request-size limit. No public upload security is provided.
+An endpoint file-size check happens after multipart parsing and cannot bound the
+complete incoming HTTP body, including multipart fields and overhead.
+
+`app/api/request_size.py` is pure ASGI middleware that checks Content-Length and
+counts bytes as they arrive before FastAPI parses a request. Login, questions and
+all other HTTP paths have a 16 KiB body limit. The document path has an 11 MiB
+body limit, covering the existing 10 MiB file limit and 1 MiB multipart overhead.
+Bodies beyond the limit receive 413. Invalid or duplicate Content-Length headers
+receive 400. A declared length must match received bytes. A disconnect before
+completion stops processing.
+
+The middleware buffers incrementally using a spooled temporary file, holding at
+most 64 KiB there in memory before switching to disk, then replays accepted
+requests to the application. This prevents over-limit streamed requests from
+reaching dependencies and endpoint logic, at the cost of buffering latency and
+temporary disk use. The ASGI server may itself buffer network data. Concurrent
+requests, slow connections and distributed traffic still require resource
+controls outside these per-request limits.
 
 `POST /questions` validates a JSON question against the configured character
 limit and invokes the existing synchronous question-answering pipeline with the

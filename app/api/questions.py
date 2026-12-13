@@ -6,7 +6,7 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import ValidationError
 
-from app.api.dependencies import authenticated_user
+from app.api.rate_limit import question_user
 from app.api.schemas import AnswerResponse, QuestionRequest
 from app.core.config import load_settings
 from app.core.exceptions import (
@@ -27,7 +27,7 @@ router = APIRouter()
 
 @router.post("/questions", response_model=AnswerResponse)
 def ask_question(
-    payload: QuestionRequest, user: Annotated[UserContext, Depends(authenticated_user)]
+    payload: QuestionRequest, user: Annotated[UserContext, Depends(question_user)]
 ) -> AnswerResponse:
     try:
         settings = load_settings()

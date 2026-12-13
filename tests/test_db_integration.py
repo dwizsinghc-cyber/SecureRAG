@@ -245,6 +245,18 @@ def test_user_accounts_are_unique_and_tenant_scoped(isolated_schema):
         assert get_user_by_username(connection, "tenant-c", "alice") is None
 
 
+def test_readiness_against_postgresql(monkeypatch):
+    from app.main import create_app
+
+    monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.setenv("JWT_SECRET_KEY", "synthetic-readiness-key-" * 3)
+    monkeypatch.setenv("GEMINI_API_KEY", "synthetic-key")
+    with TestClient(create_app()) as client:
+        response = client.get("/ready")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ready"}
+
+
 def test_login_with_persisted_synthetic_user(isolated_schema, monkeypatch):
     from contextlib import nullcontext
     from unittest.mock import Mock
