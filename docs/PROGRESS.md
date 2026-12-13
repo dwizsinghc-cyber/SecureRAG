@@ -43,6 +43,17 @@ training and elaborate frontend development.
 The phase entries below preserve the status and verification history recorded at
 the time of each milestone; historical pending notes are not current status.
 
+### Phase 5.3 — Retrieval evaluation harness
+
+Implemented a synthetic 13-question comparison of vector, keyword and hybrid
+retrieval, reporting document-level Recall@5, MRR@5 and unauthorized chunk counts
+against independent fixture allowlists. An isolated transaction-scoped schema is
+rolled back after each run. Gemini supplies embeddings only; generation is not used.
+Live retrieval quality remains unmeasured until the owner runs the evaluation.
+The offline suite passed 405 tests with 10 database tests skipped. All 10
+PostgreSQL integration tests passed, including a synthetic-embedding harness run
+that verified rollback and zero fixture permission leaks. Ruff checks passed.
+
 ### Phase 5.2 — Hybrid retrieval
 
 The question-answering pipeline now combines permission-aware vector and keyword

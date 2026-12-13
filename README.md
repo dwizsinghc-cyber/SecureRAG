@@ -308,14 +308,39 @@ run `python -m scripts.check_vector_retrieval` directly.
    permission-aware vector retrieval.
 4. **Planned:** Hosted LLM generation, citations, abstention, FastAPI, JWT and
    early deployment of the vector-based backend.
-5. **Planned:** PostgreSQL full-text search using `tsvector`, GIN indexing and
-   `ts_rank`; RRF hybrid retrieval; and lightweight automated evaluation.
+5. **Implemented:** PostgreSQL full-text search using `tsvector`, GIN indexing and
+   `ts_rank`; RRF hybrid retrieval; and a synthetic retrieval evaluation harness.
 6. **Planned:** Final integration testing, deployment improvements, documentation,
    an optional minimal frontend and interview preparation.
 
-PostgreSQL `ts_rank` is a full-text ranking function, not BM25. Planned evaluation
-uses a small manually labelled dataset and measures Recall@K, MRR, latency and
-permission leakage. No performance results are claimed yet. Swagger UI is
+### Run the synthetic retrieval evaluation
+
+With Docker PostgreSQL running and the virtual environment active, run from the
+repository root in Git Bash. Enter the Gemini API key privately when prompted:
+
+```bash
+source .venv/Scripts/activate
+read -rs -p 'Gemini API key: ' GEMINI_API_KEY; export GEMINI_API_KEY; echo
+POSTGRES_PASSWORD="$(docker compose exec -T postgres printenv POSTGRES_PASSWORD)" \
+  python -m scripts.evaluate_retrieval
+```
+
+The script makes live Gemini embedding and token-count requests for synthetic
+documents and questions; it makes no generation requests. Check your API project's
+current quota before running. The database user needs permission to create a
+schema, and pgvector must already be installed. Fixtures are rolled back in a
+transaction, without modifying existing documents or accounts.
+
+The comparison table reports document-level Recall@5 and MRR@5 after deduplicating
+documents in the original top five chunks, plus the number of unauthorized chunks
+against explicit fixture allowlists. The one case with no authorized relevant
+document contributes to leakage checks but not the quality averages. Higher recall
+and MRR are better; any unauthorized result is a failure. This tiny synthetic set
+is for learning, not a representative quality or security benchmark.
+
+PostgreSQL `ts_rank` is a full-text ranking function, not BM25. The evaluation
+reports Recall@5, MRR@5 and permission leakage on a small synthetic dataset;
+latency measurement remains planned. No retrieval quality results are claimed yet. Swagger UI is
 sufficient for the initial demo; a frontend is optional.
 
 The target remaining engineering and learning budget is approximately 40–60

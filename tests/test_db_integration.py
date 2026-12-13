@@ -35,6 +35,40 @@ pytestmark = pytest.mark.skipif(
 )
 
 
+def test_evaluation_harness_uses_transaction_scoped_fixtures(monkeypatch, capsys):
+    from scripts import evaluate_retrieval
+
+    class SyntheticEmbeddings:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def embed_documents(self, texts):
+            return [[1.0] + [0.0] * 767 for _ in texts]
+
+        def embed_query(self, text):
+            return [1.0] + [0.0] * 767
+
+    monkeypatch.setattr(evaluate_retrieval, "EmbeddingService", SyntheticEmbeddings)
+    schema = "eval_securerag_" + uuid4().hex
+    monkeypatch.setattr(
+        evaluate_retrieval,
+        "uuid4",
+        lambda: type("ID", (), {"hex": schema.removeprefix("eval_securerag_")})(),
+    )
+    evaluate_retrieval.main()
+    output = capsys.readouterr().out
+    assert all(name in output for name in ("vector", "keyword", "hybrid"))
+    for line in output.splitlines()[1:4]:
+        assert line.split()[-1] == "0"
+    with connect_database() as connection:
+        assert connection.execute(
+            "SELECT to_regnamespace(%s)", (schema,)
+        ).fetchone() == (None,)
+
+
 @pytest.fixture
 def isolated_schema():
     name = "test_securerag_" + uuid4().hex

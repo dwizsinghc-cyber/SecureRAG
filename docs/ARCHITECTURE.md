@@ -351,6 +351,23 @@ policy. The generation pipeline rechecks permissions and refreshes source text
 before assembling context. Hybrid retrieval still depends on the embedding service;
 it does not fall back silently when either search fails.
 
+### Retrieval evaluation
+
+`scripts/evaluate_retrieval.py` compares vector, keyword and hybrid retrieval
+over 13 manually labelled synthetic questions and 11 one-chunk documents. It
+uses Gemini document and question embeddings, reusing each question vector for
+vector and hybrid search. The fixtures include semantic, keyword, mixed and
+permission-isolation cases. Database fixtures live in a transaction-scoped schema
+that is rolled back, leaving existing data untouched.
+
+For each method, document IDs are deduplicated in order within the original five
+returned chunks. Recall@5 is the fraction of labelled relevant documents found;
+MRR@5 averages the reciprocal rank of the first relevant document. Questions
+without any authorized relevant document are excluded from those averages but
+included in the unauthorized-chunk count. Leakage is measured against explicit
+fixture allowlists, independently of the retrieval SQL. These small synthetic
+results are illustrative, not a representative benchmark or security guarantee.
+
 ### Permission-aware exact vector search
 
 `app/retrieval/vector_search.py` accepts a Psycopg connection, trusted
