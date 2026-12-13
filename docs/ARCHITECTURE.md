@@ -77,7 +77,7 @@ segment boundaries.
 Character count is an inexpensive, deterministic size measure. It does not
 guarantee an embedding model's token limit, because tokenizers can map the same
 number of characters to different token counts. Token-aware and semantic
-chunking are future work.
+chunking are not implemented.
 
 For a document of n characters, fixed chunking runs in O(n) time. Recursive
 splitting and merging are O(n) for the bounded separator passes, excluding the
@@ -133,7 +133,80 @@ There is no automatic duplicate search, rejection, merge or deletion. Persistent
 permission-scoped duplicate detection remains future work. Chunk limits measure
 characters, not model tokens. Processing and results are in memory; large inputs
 or high overlap can consume substantial memory and CPU despite loader limits.
-Persistence, embeddings and permission-aware retrieval are not implemented.
+The manual workflow in `scripts/check_vector_retrieval.py` passes this result
+to embedding and persistence before running a permission-aware search.
+
+### Local PostgreSQL and pgvector setup
+
+Root-level `compose.yaml` configures `pgvector/pgvector:pg17` with database and
+user `securerag`, a password supplied via `POSTGRES_PASSWORD`, loopback-only host
+port `127.0.0.1:5433`, a persistent named volume and a readiness healthcheck.
+The password belongs in the ignored `.env` or the environment, not version
+control. PostgreSQL only applies initial user and password settings when a fresh
+data volume is initialized; changing the variable later does not change an
+existing database password.
+
+The local container was verified healthy with PostgreSQL 17.12 and pgvector
+1.0.0 enabled. A temporary-table cosine similarity demonstration returned 1, 0
+and -1 for parallel, orthogonal and opposite unit vectors, respectively.
+Port 5433 avoids the existing PostgreSQL listener on host port 5432. The
+application provides explicit schema initialization, transactional persistence
+and permission-aware retrieval.
+
+### PostgreSQL persistence
+
+`app/db/connection.py` opens Psycopg connections using environment settings;
+it does not load `.env`. `python -m app.db.connection` initializes missing tables
+and indexes, assuming the vector extension is already enabled. This non-destructive
+initializer is repeatable but does not migrate or validate existing table shapes.
+
+`app/db/schema.sql` stores document text, content hash, tenant and owner; ordered
+source segments; user/role grants; and document chunks with source metadata and
+`vector(768)` embeddings. IDs use text to match the domain models. Primary keys,
+foreign keys and uniqueness constraints reject duplicate IDs and broken links.
+`app/db/repository.py` validates snapshot relationships and vectors, then persists
+the document, segments, grants and chunks in one transaction on an idle connection.
+Embedding calls happen before persistence and outside the transaction. This layer
+does not authenticate users or enforce retrieval authorization.
+
+### Permission-aware exact vector search
+
+`app/retrieval/vector_search.py` accepts a Psycopg connection, trusted
+`UserContext`, 768-dimensional query and integer `top_k` from 1 to 100.
+The document join supplies the tenant and owner for each chunk. The parameterized
+query requires a tenant match plus ownership, an explicit user grant or any
+matching role grant. An empty role list leaves ownership and user grants in
+effect. SQL applies this policy before selecting the nearest chunks.
+
+The query orders by pgvector cosine distance, then chunk ID for ties. Each
+result carries the chunk ID, document ID, filename, text, page number and
+similarity (`1 - distance`). Scoring is exact over eligible chunks, so work grows
+with the eligible corpus. A shared parameter encoder rejects invalid dimensions,
+nonfinite values and zero vectors. It bounds vector norms to the inclusive range
+2⁻⁶³ to 2⁶³ so pgvector can accumulate squared norms in single precision.
+Unit-normalized Gemini embeddings fall within this range. Direct SQL writes
+bypass the repository check.
+
+### Gemini embedding service
+
+File: app/embeddings/service.py
+
+Uses the Gemini Developer API `gemini-embedding-001` with 768 dimensions and
+L2 normalization. Documents use `RETRIEVAL_DOCUMENT`, queries use
+`RETRIEVAL_QUERY`; synchronous document requests are batched (32 by default).
+The service owns and closes its real client; injected clients remain caller-owned.
+Failures are sanitized, bounded to one request attempt, and no partial result is
+returned. Token counts are checked per input before embedding; the conservative
+2,040-token ceiling reserves eight of the documented 2,048 tokens for model
+overhead. Character-based chunk sizes alone cannot guarantee this limit. Token
+counting adds requests and depends on provider behavior. The project owner
+reported a successful live synthetic-data smoke test; it does not establish
+behavior for every input or enforce authorization.
+
+Use only synthetic or public data. Gemini's free tier is subject to availability
+and quotas, and content may be used to improve products. Verify current pricing,
+free-tier account status and data policies before use; never enable billing for
+this zero-expenditure project. Manual smoke-test instructions are in README.md.
 
 ### Document read authorization
 
@@ -152,10 +225,9 @@ public access is implicit. Matching fingerprints never grant authorization.
 
 Identity, tenant membership and roles must eventually come from verified
 server-side authentication and trusted storage; document policies must come from
-trusted storage and be associated with the requested document. Enforcement must
-be integrated into candidate retrieval and rechecked before LLM context
-construction. This module does not yet enforce access across SecureRAG; raw
-ingestion remains restricted to synthetic or public test data until integration.
+trusted storage and be associated with the requested document. Exact vector
+retrieval enforces this policy in SQL. Future LLM context construction must
+recheck access. Raw ingestion remains restricted to synthetic or public data.
 
 ### Domain Models
 
@@ -224,29 +296,34 @@ Raw document
     -> Chunking
     -> Structured chunks
 
-Document loaders will preserve source information.
+Document loaders preserve source information.
 
-Chunking will operate on document segments
+Chunking operates on document segments
 independently of the original file format.
 
 Source metadata will support verifiable citations
 during answer generation.
 
-## Planned Components
+## Planned V1 Architecture
 
-- Persistent document ingestion and permission enforcement
-- Embedding generation
-- Vector retrieval
-- BM25 keyword retrieval
-- Hybrid retrieval
-- Reciprocal rank fusion
-- Cross-encoder reranking
-- Authentication and authorization
-- Grounded answer generation
-- Automated evaluation
-- REST API
-- Frontend
-- Deployment infrastructure
+- Phase 3 implements hosted embeddings, PostgreSQL, pgvector, transactions
+  and exact permission-aware vector retrieval.
+- Phase 4: Add a hosted LLM integration, citations, abstention, FastAPI and
+  simple JWT access tokens with established secure password-hashing libraries.
+  Deploy a working vector-based backend before hybrid retrieval. Swagger UI is
+  sufficient for the initial demo.
+- Phase 5: Add PostgreSQL full-text search using `tsvector`, GIN indexing and
+  `ts_rank`, then combine lexical and vector results with reciprocal rank fusion
+  (RRF). `ts_rank` is not BM25. Use a small manually labelled evaluation dataset
+  for Recall@K, MRR, latency and permission-leakage checks.
+- Phase 6: Complete integration testing, deployment improvements, documentation
+  and interview preparation; a minimal frontend is optional.
+
+Neon is the preferred managed PostgreSQL provider and Render the preferred web
+host, subject to verification of current limits. These are plans, not deployed
+components. V1 excludes cross-encoder reranking, custom HNSW, custom BM25, Redis,
+job queues, asynchronous ingestion, microservices, Kubernetes, advanced evaluation
+platforms, model training and elaborate frontend development.
 
 ## Engineering Principles
 
@@ -269,15 +346,17 @@ during answer generation.
 - Avoid exposing inaccessible document existence.
 - Use only synthetic or public data until access
   control is implemented and tested.
+- Verify external API data-handling policies before processing sensitive documents.
 
 ## Current Limitations
 - Text-based document loading and character-based chunking are implemented.
-- In-memory orchestration is implemented; persistence and enforcement remain pending.
+- The manual smoke script orchestrates ingestion through retrieval. Running
+  ingestion on its own still returns an in-memory snapshot.
 - OCR and advanced PDF layout extraction are unsupported.
 - Untrusted public file uploads are not supported yet.
 - File access and PDF parsing are not isolated from untrusted inputs; use only
   synthetic or public documents. Character limits are not tokenizer-aware.
-- Standalone read authorization exists; authentication, trusted policy storage
-  and application-wide enforcement remain pending.
+- Retrieval trusts the supplied identity and stored document grants.
+  Authentication and the context-assembly recheck remain pending.
 - Cross-object metadata consistency checks are pending.
-- Database integration is pending.
+- Ingestion is not automatically persisted; database migrations are not implemented.

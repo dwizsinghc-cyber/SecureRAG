@@ -17,12 +17,16 @@ Build a permission-aware hybrid RAG system with an automated evaluation harness.
 - Use type annotations and meaningful names.
 - Explain non-obvious engineering decisions.
 - Prioritize correctness, security and reliability.
+- Prioritize working end-to-end functionality over defensive boilerplate.
 - Do not invent metrics, benchmarks or test results.
 
 ## Testing
 
 - Write automated tests for every significant component.
 - Include relevant edge cases and regression tests.
+- Prioritize meaningful security, correctness and integration tests; avoid
+  exhaustive testing of minor helpers.
+- Retain existing tests and add only meaningful tests.
 - Run the complete pytest suite after implementation.
 - Run Ruff linting and formatting checks.
 - Do not weaken tests merely to make them pass.
@@ -36,6 +40,7 @@ Build a permission-aware hybrid RAG system with an automated evaluation harness.
 - Treat authorization as an application-level responsibility.
 - Preserve permission-aware retrieval requirements.
 - Do not expose unauthorized document content.
+- Verify external API data-handling policies before processing sensitive documents.
 
 ## Documentation
 
@@ -53,6 +58,39 @@ The developer is a second-year B.Tech student learning AI engineering.
 - Explain important algorithms and data structures.
 - Identify interview-relevant concepts.
 - Keep routine boilerplate explanations concise.
+- ChatGPT teaches core concepts before implementation.
+- The project owner personally implements or attempts cosine similarity,
+  permission-filtered SQL retrieval, RRF and core evaluation metrics.
+- Codex assists with integration, infrastructure, boilerplate, tests and docs.
+
+## V1 Scope and Roadmap
+
+- Phase 1: Engineering foundations — completed.
+- Phase 2: Document ingestion, chunking, fingerprinting, permissions and
+  resource hardening — completed; application-wide enforcement remains planned.
+- Phase 3: Hosted embeddings, PostgreSQL, pgvector, transactions and
+  permission-aware vector retrieval.
+- Phase 4: Hosted LLM generation, citations, abstention, FastAPI, JWT and early
+  deployment of a working vector-based RAG backend.
+- Phase 5: PostgreSQL full-text search (`tsvector`, GIN, `ts_rank`), RRF hybrid
+  retrieval and lightweight evaluation.
+- Phase 6: Final integration testing, deployment improvements, documentation,
+  optional minimal frontend and interview preparation.
+
+Use hosted embedding and LLM APIs with simple, replaceable provider integration.
+Use PostgreSQL and pgvector for storage and semantic retrieval; PostgreSQL full-text
+search is not BM25. Preserve tenant isolation and permission models, enforce
+authorization before retrieval results reach the LLM, and recheck before context
+assembly. Plan simple JWT access tokens and established secure password-hashing
+libraries. Prefer Neon for managed PostgreSQL and Render for hosting, subject to
+verification of current limits. Swagger UI is sufficient for the initial demo.
+Use a small manually labelled evaluation dataset for Recall@K, MRR, latency and
+permission-leakage checks. Target approximately 40–60 remaining engineering and
+learning hours within a four-week scope cap; this is an estimate, not a guarantee.
+
+V1 excludes cross-encoder reranking, custom HNSW, custom BM25, Redis, job queues,
+asynchronous ingestion, microservices, Kubernetes, advanced evaluation platforms,
+model training and elaborate frontend development.
 
 ## Git Rules
 

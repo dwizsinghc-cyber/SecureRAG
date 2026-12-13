@@ -1,6 +1,135 @@
 
 # SecureRAG — Development Progress
 
+## V1 Roadmap and Learning Plan
+
+Phases 1 and 2 are complete. Phase 2 delivers ingestion, chunking,
+fingerprinting, standalone permission models and resource hardening; it does not
+deliver application-wide authorization or persistent storage.
+
+- Phase 3 (implemented): Hosted embeddings, PostgreSQL, pgvector, transactions and
+  permission-aware vector retrieval.
+- Phase 4 (planned): Hosted LLM generation, citations, abstention, FastAPI, JWT
+  and early deployment of a working vector-based RAG backend.
+- Phase 5 (planned): PostgreSQL full-text search using `tsvector`, GIN and
+  `ts_rank`, RRF hybrid retrieval and lightweight automated evaluation.
+- Phase 6 (planned): Final integration testing, deployment improvements,
+  documentation, an optional minimal frontend and interview preparation.
+
+Use hosted APIs with simple, replaceable provider integration, and established
+secure password-hashing libraries for planned authentication. PostgreSQL full-text
+ranking is not BM25. Prefer Neon and Render for managed PostgreSQL and web hosting,
+subject to checking current limits. Swagger UI is enough for the first demo.
+Use a small manually labelled dataset for Recall@K, MRR, latency and permission
+leakage; no results have been measured or claimed here.
+
+Retain tenant isolation and enforce permissions before retrieval results reach
+the LLM, with a recheck before context assembly. Continue using synthetic or
+public documents while security is incomplete, and verify external API
+data-handling policies before processing sensitive documents.
+
+ChatGPT teaches concepts first. The project owner personally implements or
+attempts cosine similarity, permission-filtered SQL retrieval, RRF and core
+evaluation metrics; Codex assists with integration, infrastructure, boilerplate,
+tests and documentation. Prioritize meaningful security, correctness and
+integration tests rather than exhaustive tests of minor helpers.
+
+The remaining engineering and learning target is approximately 40–60 hours with
+a four-week scope cap. This is a planning estimate, not a guarantee. V1 excludes
+cross-encoder reranking, custom HNSW, custom BM25, Redis, job queues, asynchronous
+ingestion, microservices, Kubernetes, advanced evaluation platforms, model
+training and elaborate frontend development.
+
+The phase entries below preserve the status and verification history recorded at
+the time of each milestone; historical pending notes are not current status.
+
+### Phase 3.5 — Permission-aware exact vector retrieval
+
+Implemented the supplied SQL policy and the manual ingestion-to-retrieval
+workflow. Tenant, owner, user grant and role grant checks run in the same
+statement as cosine ranking. An empty role list still permits owner and explicit
+user access. Equal distances are ordered by chunk ID. Queries and repository
+writes share the same checks for finite, nonzero, 768-dimensional cosine inputs.
+
+On 2026-12-13, four opt-in integration tests passed in 1.39 seconds against
+PostgreSQL 17.12 and pgvector 1.0.0. Two denied documents had similarity 1.
+The reader's top two were the owned and user-shared chunks, both scoring 0.6.
+The larger result set included the role-granted document, and an ungranted
+reader received no results. The offline suite passed 316 tests and skipped the
+four opt-in cases. Ruff import ordering, lint and format checks passed.
+
+The smoke script also passed locally using synthetic vectors in place of Gemini.
+The synthetic reader retrieved only `handbook.txt` and the manager retrieved
+the exact-question policy. The live Gemini workflow awaits a private manual run
+using the command in README.md.
+
+### Phase 3.4: PostgreSQL persistence
+
+Status: Schema, connectivity and transactional persistence implemented;
+permission-aware retrieval and pipeline integration remain pending.
+
+- Psycopg 3.3.10 binary installed on Python 3.14.3; settings use environment
+  variables and hide the database password from representations. Python does not
+  automatically read `.env`.
+- Documents, source segments, user/role grants and 768-dimensional chunk vectors
+  use relational keys and constraints. Persistence validates relationships and
+  fingerprint consistency, and writes the complete snapshot atomically.
+- The schema initializer is repeatable and non-destructive, not a migration tool;
+  existing schemas are not automatically altered or validated.
+- Three opt-in integration tests passed against local PostgreSQL, checking fresh
+  connection reads, repeatable initialization, rollback after a duplicate chunk
+  ID, foreign key enforcement and invalid snapshots. They use and remove only
+  isolated synthetic test schemas.
+- On 2026-12-13, the default suite reported 315 passed and 3 opt-in tests
+  skipped in 2.72 seconds. Ruff lint and formatting checks, `pip check` and
+  `git diff --check` passed.
+
+### Phase 3.3: Local PostgreSQL and pgvector
+
+Status: Local PostgreSQL and pgvector setup completed; application integration pending.
+
+- Docker Desktop Engine 29.10.1 and Docker Compose 5.8.1 responded outside the
+  sandbox. The requested `pgvector/pgvector:pg17` image was downloaded and the
+  Compose configuration passed `docker compose config --quiet` with a temporary
+  non-secret placeholder. `.env` is ignored by Git.
+- The configured database is `securerag` with user `securerag`, a private
+  `POSTGRES_PASSWORD`, port `127.0.0.1:5433` and a named data volume.
+- Host port 5432 was already occupied by a separate PostgreSQL process; port
+  5433 was available and is bound to loopback for the SecureRAG container. The
+  existing process was not stopped or changed.
+- On 2026-12-13, the container started healthy and `pg_isready` reported it was
+  accepting connections. PostgreSQL reported 17.12 and the enabled `vector`
+  extension reported 1.0.0.
+- A temporary table compared vectors `[1,0,0]`, `[0,1,0]` and `[-1,0,0]`
+  against `[1,0,0]`; observed cosine similarities were 1, 0 and -1, respectively.
+- No application schema, Python database dependency or retrieval integration
+  has been added. Existing data and unrelated services were not changed.
+- On 2026-12-13, pytest reported 315 passed in 3.94 seconds; Ruff lint,
+  formatting and `git diff --check` passed.
+
+### Phase 3.2: Gemini embeddings
+
+Status: Completed as a standalone embedding service; integration remains planned.
+
+Standalone service implemented with the official Google Gen AI SDK; ingestion
+integration, persistence and retrieval remain pending. It requests 768-dimensional
+normalized vectors, uses retrieval-specific document/query task types, batches
+documents and validates per-input token counts and provider responses. Automated
+tests use mocks. Use a free-tier project
+without billing and synthetic/public text. Free-tier quotas and data policies must
+be checked before use. See README.md for the manual smoke-test command.
+- The 3.9.0 SDK and its resolved dependencies installed on Python 3.14.3.
+- On 2026-12-11, 315 tests passed in 2.63 seconds. Ruff lint and format checks,
+  `pip check`, and `git diff --check` passed.
+- The project owner reported a successful live synthetic-data smoke test using
+  `gemini-embedding-001`: 768 dimensions, query magnitude 1.000000 and document
+  magnitudes 1.000000, 1.000000 and 1.000000. For the query “How many holidays
+  can I take from work?”, the observed cosine-similarity ranking was:
+  1. 0.670046 — Employees receive 20 days of annual paid leave.
+  2. 0.660573 — Staff members can request vacation time.
+  3. 0.542419 — Database backups are performed every night.
+  This single observed ranking is not a benchmark or guarantee.
+
 ## Phase 1: Engineering Foundations
 
 Status: Completed implementation and testing
@@ -49,7 +178,7 @@ Status: Completed implementation and testing
 
 ## Phase 2: Document Ingestion
 
-Status: In progress
+Status: Completed for the V1 Phase 2 scope; later integration and enforcement remain planned.
 
 ### Completed
 

@@ -13,6 +13,11 @@ class Settings:
     embedding_model: str = "gemini-embedding-001"
     embedding_dimensions: int = 768
     embedding_batch_size: int = 32
+    postgres_host: str = "127.0.0.1"
+    postgres_port: int = 5433
+    postgres_db: str = "securerag"
+    postgres_user: str = "securerag"
+    postgres_password: str | None = field(default=None, repr=False)
 
 
 def load_settings() -> Settings:
@@ -26,12 +31,19 @@ def load_settings() -> Settings:
     except ValueError:
         raise ConfigurationError("Invalid embedding configuration") from None
 
+    try:
+        postgres_port = int(os.getenv("POSTGRES_PORT", "5433"))
+    except ValueError:
+        raise ConfigurationError("Invalid POSTGRES_PORT") from None
+
     if embedding_model != "gemini-embedding-001":
         raise ConfigurationError("Unsupported embedding model")
     if embedding_dimensions != 768:
         raise ConfigurationError("Embedding dimensions must be 768")
     if not 1 <= embedding_batch_size <= 100:
         raise ConfigurationError("Embedding batch size must be between 1 and 100")
+    if not 1 <= postgres_port <= 65535:
+        raise ConfigurationError("Invalid POSTGRES_PORT")
 
     valid_environments = {"development", "testing", "production"}
     valid_log_levels = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
@@ -50,4 +62,9 @@ def load_settings() -> Settings:
         embedding_model=embedding_model,
         embedding_dimensions=embedding_dimensions,
         embedding_batch_size=embedding_batch_size,
+        postgres_host=os.getenv("POSTGRES_HOST", "127.0.0.1"),
+        postgres_port=postgres_port,
+        postgres_db=os.getenv("POSTGRES_DB", "securerag"),
+        postgres_user=os.getenv("POSTGRES_USER", "securerag"),
+        postgres_password=os.getenv("POSTGRES_PASSWORD") or None,
     )
