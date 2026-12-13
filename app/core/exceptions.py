@@ -12,3 +12,7 @@ class IngestionError(SecureRAGError):
 
 class UnsupportedFileTypeError(IngestionError):
     """Raised when an unsupported document type is provided."""
+
+
+class EmbeddingError(SecureRAGError):
+    """Raised when embedding generation fails."""
