@@ -25,6 +25,7 @@ from app.db.user_repository import (
 from app.generation.context import recheck_sources
 from app.ingestion.fingerprints import compute_content_hash
 from app.ingestion.pipeline import IngestionResult
+from app.retrieval.keyword_search import search_keywords
 from app.retrieval.vector_search import search_chunks
 
 pytestmark = pytest.mark.skipif(
@@ -255,6 +256,76 @@ def test_readiness_against_postgresql(monkeypatch):
         response = client.get("/ready")
     assert response.status_code == 200
     assert response.json() == {"status": "ready"}
+
+
+def test_keyword_retrieval_ranking_and_permissions(isolated_schema):
+    user = UserContext("reader", "tenant", frozenset({"staff"}))
+    entries = [
+        ("private", "tenant", "other", "budget budget budget budget"),
+        ("foreign", "other", "reader", "budget budget budget"),
+        ("owned", "tenant", "reader", "budget budget budget"),
+        ("shared", "tenant", "other", "budget"),
+        ("role", "tenant", "other", "budget"),
+        ("unrelated", "tenant", "reader", "unrelated text"),
+    ]
+    with open_in_schema(isolated_schema) as connection:
+        initialize_schema(connection)
+        vector = "[" + ",".join(["1"] + ["0"] * 767) + "]"
+        for document_id, tenant_id, owner_id, text in entries:
+            connection.execute(
+                "INSERT INTO documents (id, filename, text, content_type, content_hash, tenant_id, owner_id) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                (
+                    document_id,
+                    document_id + ".txt",
+                    text,
+                    "text/plain",
+                    "synthetic",
+                    tenant_id,
+                    owner_id,
+                ),
+            )
+            connection.execute(
+                "INSERT INTO chunks (id, document_id, chunk_index, text, embedding) VALUES (%s, %s, %s, %s, %s::vector)",
+                ("chunk-" + document_id, document_id, 0, text, vector),
+            )
+        connection.execute(
+            "INSERT INTO document_grants (document_id, grant_type, grantee) VALUES (%s, %s, %s), (%s, %s, %s), (%s, %s, %s)",
+            (
+                "shared",
+                "user",
+                "reader",
+                "role",
+                "role",
+                "staff",
+                "foreign",
+                "user",
+                "reader",
+            ),
+        )
+        connection.commit()
+        hits = search_keywords(connection, user, "budget", 2)
+        assert [hit.document_id for hit in hits] == ["owned", "role"]
+        assert hits[0].rank > hits[1].rank > 0
+        assert (hits[0].filename, hits[0].page_number) == ("owned.txt", None)
+        assert [
+            hit.document_id for hit in search_keywords(connection, user, "budget", 10)
+        ] == ["owned", "role", "shared"]
+        assert [
+            hit.document_id
+            for hit in search_keywords(
+                connection, UserContext("reader", "tenant"), "budget", 10
+            )
+        ] == ["owned", "shared"]
+        assert search_keywords(connection, user, "missingword", 5) == []
+        assert search_keywords(connection, user, "the and", 5) == []
+        assert (
+            search_keywords(connection, UserContext("stranger", "tenant"), "budget", 5)
+            == []
+        )
+        assert connection.execute(
+            "SELECT count(*) FROM pg_indexes WHERE schemaname = %s AND indexname = 'chunks_text_search_idx'",
+            (isolated_schema,),
+        ).fetchone() == (1,)
 
 
 def test_login_with_persisted_synthetic_user(isolated_schema, monkeypatch):

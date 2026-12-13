@@ -322,6 +322,20 @@ the document, segments, grants and chunks in one transaction on an idle connecti
 Embedding calls happen before persistence and outside the transaction. This layer
 does not authenticate users or enforce retrieval authorization.
 
+### Permission-aware keyword search
+
+`app/retrieval/keyword_search.py` searches chunk text with PostgreSQL's English
+full-text configuration. `plainto_tsquery` turns the input into lexemes,
+`to_tsvector` and `@@` select matching chunks, and `ts_rank` orders them by
+relevance. A GIN expression index uses the same text-search configuration.
+The result carries a keyword rank alongside chunk and document metadata.
+
+Keyword and vector queries share the tenant, owner, user-grant and role-grant
+SQL predicate. Authorization is applied before the result limit. Ties use chunk
+ID order. Blank input returns no results, as do queries containing only English
+stop words. English stemming and plain query parsing limit matching behavior.
+PostgreSQL `ts_rank` is not BM25. Hybrid retrieval remains planned.
+
 ### Permission-aware exact vector search
 
 `app/retrieval/vector_search.py` accepts a Psycopg connection, trusted

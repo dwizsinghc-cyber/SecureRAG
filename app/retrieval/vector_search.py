@@ -7,6 +7,7 @@ from psycopg.rows import class_row
 
 from app.core.permissions import UserContext
 from app.db.vectors import vector_parameter
+from app.retrieval.permissions import READ_PERMISSION_SQL
 
 
 @dataclass(frozen=True)
@@ -19,7 +20,8 @@ class SearchResult:
     similarity: float
 
 
-_SEARCH_SQL = """
+_SEARCH_SQL = (
+    """
 SELECT
     c.id AS chunk_id,
     d.id AS document_id,
@@ -29,25 +31,14 @@ SELECT
     1 - (c.embedding <=> %(query_vector)s::vector) AS similarity
 FROM chunks AS c
 JOIN documents AS d ON c.document_id = d.id
-WHERE d.tenant_id = %(tenant_id)s
-AND (
-    d.owner_id = %(user_id)s
-    OR EXISTS (
-        SELECT 1 FROM document_grants AS g
-        WHERE g.document_id = d.id
-          AND g.grant_type = 'user'
-          AND g.grantee = %(user_id)s
-    )
-    OR EXISTS (
-        SELECT 1 FROM document_grants AS g
-        WHERE g.document_id = d.id
-          AND g.grant_type = 'role'
-          AND g.grantee = ANY(%(roles)s::text[])
-    )
-)
+WHERE
+"""
+    + READ_PERMISSION_SQL
+    + """
 ORDER BY c.embedding <=> %(query_vector)s::vector ASC, c.id ASC
 LIMIT %(top_k)s
 """
+)
 
 
 def search_chunks(

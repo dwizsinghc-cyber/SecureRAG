@@ -50,3 +50,4 @@ CREATE TABLE IF NOT EXISTS chunks (
 CREATE INDEX IF NOT EXISTS documents_tenant_idx ON documents (tenant_id);
 CREATE INDEX IF NOT EXISTS documents_tenant_hash_idx ON documents (tenant_id, content_hash);
 CREATE INDEX IF NOT EXISTS grants_lookup_idx ON document_grants (grant_type, grantee, document_id);
+CREATE INDEX IF NOT EXISTS chunks_text_search_idx ON chunks USING GIN (to_tsvector('english', text));

@@ -43,6 +43,18 @@ training and elaborate frontend development.
 The phase entries below preserve the status and verification history recorded at
 the time of each milestone; historical pending notes are not current status.
 
+### Phase 5.1 — PostgreSQL keyword search
+
+Implemented permission-aware English full-text search with `plainto_tsquery`,
+`to_tsvector`, `@@`, `ts_rank` and a GIN expression index. Keyword and vector
+search share the same SQL read policy. Keyword results carry a separate rank;
+hybrid retrieval remains planned.
+
+The offline suite passed 399 tests with 9 opt-in database tests skipped. All 9
+PostgreSQL integration tests passed, including ranking and tenant/grant isolation
+with synthetic documents. Ruff lint and formatting passed. The additive schema
+initializer ran successfully on the local database and the GIN index was verified.
+
 ### Phase 4.4.4 — Production configuration and readiness
 
 Production lifespan startup validates JWT, Gemini and explicit PostgreSQL
