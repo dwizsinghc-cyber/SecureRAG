@@ -14,6 +14,7 @@ from app.core.permissions import UserContext
 from app.generation.context import build_context, recheck_sources
 from app.generation.pipeline import answer_question, validate_response
 from app.generation.service import SYSTEM, GenerationService
+from app.retrieval.hybrid_search import HybridSearchResult
 from app.retrieval.vector_search import SearchResult
 
 
@@ -89,7 +90,7 @@ def test_revocation_and_recheck_error():
     connection.execute.return_value.fetchall.return_value = []
     generator = Mock()
     embedder = Mock()
-    with patch("app.generation.pipeline.search_chunks", return_value=[hit()]):
+    with patch("app.generation.pipeline.search_hybrid", return_value=[hit()]):
         answer = answer_question(
             connection, UserContext("u", "t"), "question", embedder, generator
         )
@@ -98,6 +99,25 @@ def test_revocation_and_recheck_error():
     connection.execute.side_effect = psycopg.OperationalError("private")
     with pytest.raises(AuthorizationRecheckError, match="Unable"):
         recheck_sources(connection, UserContext("u", "t"), [hit()])
+
+
+def test_hybrid_answer_rechecks_and_cites_current_source():
+    connection = Mock()
+    connection.execute.return_value.fetchall.return_value = [
+        ("chunk", "doc", "file.txt", "current evidence", 2)
+    ]
+    generator = Mock()
+    generator.generate.return_value = json.dumps(
+        {"answer": "Fact", "citation_ids": ["S1"], "abstained": False}
+    )
+    result = HybridSearchResult("chunk", "doc", "old.txt", "old", 1, 1 / 61)
+    with patch("app.generation.pipeline.search_hybrid", return_value=[result]):
+        answer = answer_question(
+            connection, UserContext("u", "t"), "question", Mock(), generator
+        )
+    assert answer.answer == "Fact [S1]"
+    assert answer.citations[0].filename == "file.txt"
+    assert "current evidence" in generator.generate.call_args.args[1]
 
 
 def test_separate_instructions_and_provider_failure():

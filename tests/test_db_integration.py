@@ -25,6 +25,7 @@ from app.db.user_repository import (
 from app.generation.context import recheck_sources
 from app.ingestion.fingerprints import compute_content_hash
 from app.ingestion.pipeline import IngestionResult
+from app.retrieval.hybrid_search import search_hybrid
 from app.retrieval.keyword_search import search_keywords
 from app.retrieval.vector_search import search_chunks
 
@@ -189,6 +190,15 @@ def test_retrieval_enforces_policy_before_ranking(isolated_schema):
             "owned.txt",
             "Synthetic owned",
             2,
+        )
+        hybrid = search_hybrid(connection, reader, "synthetic", query, 10)
+        assert {hit.document_id for hit in hybrid} == {"shared", "owned", "department"}
+        assert len(hybrid) == len({hit.chunk_id for hit in hybrid})
+        assert (
+            search_hybrid(
+                connection, UserContext("stranger", "local"), "synthetic", query, 5
+            )
+            == []
         )
         for context in [
             reader,

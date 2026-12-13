@@ -1,18 +1,20 @@
 """Recheck access and build a bounded JSON evidence context."""
 
 import json
+from dataclasses import replace
 
 import psycopg
 
 from app.core.exceptions import AuthorizationRecheckError
 from app.core.permissions import UserContext
 from app.generation.models import Citation
+from app.retrieval.hybrid_search import HybridSearchResult
 from app.retrieval.vector_search import SearchResult
 
 
 def recheck_sources(
-    connection, user: UserContext, hits: list[SearchResult]
-) -> list[SearchResult]:
+    connection, user: UserContext, hits: list[HybridSearchResult] | list[SearchResult]
+) -> list[HybridSearchResult] | list[SearchResult]:
     if not hits:
         return []
     try:
@@ -42,14 +44,20 @@ def recheck_sources(
         raise AuthorizationRecheckError("Unable to recheck document access") from None
     current = {row[0]: row for row in rows}
     return [
-        SearchResult(*current[hit.chunk_id], hit.similarity)
+        replace(
+            hit,
+            document_id=current[hit.chunk_id][1],
+            filename=current[hit.chunk_id][2],
+            text=current[hit.chunk_id][3],
+            page_number=current[hit.chunk_id][4],
+        )
         for hit in hits
         if hit.chunk_id in current and current[hit.chunk_id][1] == hit.document_id
     ]
 
 
 def build_context(
-    hits: list[SearchResult], limit: int
+    hits: list[HybridSearchResult] | list[SearchResult], limit: int
 ) -> tuple[str, dict[str, Citation]]:
     sources = []
     citations = {}

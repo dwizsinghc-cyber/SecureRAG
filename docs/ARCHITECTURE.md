@@ -334,7 +334,22 @@ Keyword and vector queries share the tenant, owner, user-grant and role-grant
 SQL predicate. Authorization is applied before the result limit. Ties use chunk
 ID order. Blank input returns no results, as do queries containing only English
 stop words. English stemming and plain query parsing limit matching behavior.
-PostgreSQL `ts_rank` is not BM25. Hybrid retrieval remains planned.
+PostgreSQL `ts_rank` is not BM25.
+
+### Hybrid retrieval
+
+`app/retrieval/hybrid_search.py` combines the independently permission-filtered
+vector and keyword rankings using reciprocal rank fusion. Each result contributes
+`1 / (60 + rank)`, with ranks starting at one; a dictionary accumulates scores by
+chunk ID. Results are deduplicated and ordered by descending RRF score, then
+chunk ID. Each search returns up to twice the requested final count, capped at
+its existing limit of 100. The RRF score is neither cosine similarity nor
+`ts_rank`. Standalone searches remain available for evaluation.
+
+The two searches run sequentially and use the same trusted identity and SQL read
+policy. The generation pipeline rechecks permissions and refreshes source text
+before assembling context. Hybrid retrieval still depends on the embedding service;
+it does not fall back silently when either search fails.
 
 ### Permission-aware exact vector search
 
@@ -356,7 +371,8 @@ bypass the repository check.
 
 ### Grounded generation
 
-`app/generation/pipeline.py` embeds the question, retrieves permitted chunks
+`app/generation/pipeline.py` embeds the question, retrieves permitted chunks using
+hybrid search
 and rechecks tenant, owner, user and role access with a parameterized database
 query. The recheck fetches current text and metadata in retrieval order.
 It then serializes evidence as bounded JSON with temporary source IDs. The

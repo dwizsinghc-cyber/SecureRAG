@@ -11,7 +11,7 @@ deliver application-wide authorization or persistent storage.
   permission-aware vector retrieval.
 - Phase 4 (in progress): Hosted LLM generation, citations, abstention, FastAPI,
   JWT and early deployment of a working vector-based RAG backend.
-- Phase 5 (planned): PostgreSQL full-text search using `tsvector`, GIN and
+- Phase 5 (in progress): PostgreSQL full-text search using `tsvector`, GIN and
   `ts_rank`, RRF hybrid retrieval and lightweight automated evaluation.
 - Phase 6 (planned): Final integration testing, deployment improvements,
   documentation, an optional minimal frontend and interview preparation.
@@ -42,6 +42,15 @@ training and elaborate frontend development.
 
 The phase entries below preserve the status and verification history recorded at
 the time of each milestone; historical pending notes are not current status.
+
+### Phase 5.2 — Hybrid retrieval
+
+The question-answering pipeline now combines permission-aware vector and keyword
+results with reciprocal rank fusion, using a fixed constant of 60. It preserves the
+authorization recheck, bounded context, citation validation and abstention behavior.
+Individual retrieval methods remain available. Automated evaluation remains planned.
+The offline suite passed 402 tests with 9 database tests skipped; all 9 opt-in
+PostgreSQL integration tests passed. Ruff lint and formatting checks passed.
 
 ### Phase 5.1 — PostgreSQL keyword search
 

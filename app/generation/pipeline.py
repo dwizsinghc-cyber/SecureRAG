@@ -8,7 +8,7 @@ from app.core.exceptions import InvalidGenerationError
 from app.core.permissions import UserContext
 from app.generation.context import build_context, recheck_sources
 from app.generation.models import ABSTENTION, Answer
-from app.retrieval.vector_search import search_chunks
+from app.retrieval.hybrid_search import search_hybrid
 
 
 def validate_response(raw: str, sources: dict) -> Answer:
@@ -76,8 +76,12 @@ def answer_question(
         or len(question) > settings.max_question_chars
     ):
         raise ValueError("Question is empty or exceeds the character limit")
-    hits = search_chunks(
-        connection, user, embedder.embed_query(question), settings.retrieval_top_k
+    hits = search_hybrid(
+        connection,
+        user,
+        question,
+        embedder.embed_query(question),
+        settings.retrieval_top_k,
     )
     current = recheck_sources(connection, user, hits)
     context, sources = build_context(current, settings.max_context_chars)
