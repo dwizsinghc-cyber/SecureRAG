@@ -5,14 +5,18 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.api import questions
+from app.api.dependencies import authenticated_user
 from app.core.exceptions import EmbeddingError
+from app.core.permissions import UserContext
 from app.generation.models import ABSTENTION, Answer, Citation
 from app.main import app
 
 
 @pytest.fixture
 def setup_api(monkeypatch):
-    monkeypatch.setenv("APP_ENV", "development")
+    app.dependency_overrides[authenticated_user] = lambda: UserContext(
+        "alice", "tenant-a"
+    )
     embedding = Mock()
     generator = Mock()
     connection = Mock()
@@ -38,8 +42,11 @@ def setup_api(monkeypatch):
     )
     pipeline = Mock()
     monkeypatch.setattr(questions, "answer_question", pipeline)
-    with TestClient(app) as client:
-        yield client, pipeline, closed
+    try:
+        with TestClient(app) as client:
+            yield client, pipeline, closed
+    finally:
+        app.dependency_overrides.pop(authenticated_user, None)
 
 
 def test_cited_answer_and_identity(setup_api):
@@ -63,8 +70,8 @@ def test_cited_answer_and_identity(setup_api):
     }
     user = pipeline.call_args.args[1]
     assert (user.user_id, user.tenant_id, user.roles) == (
-        "local-user",
-        "local-tenant",
+        "alice",
+        "tenant-a",
         frozenset(),
     )
     assert closed == ["database", "generator", "embedding"]
@@ -98,14 +105,14 @@ def test_invalid_request_is_safe(setup_api, payload):
     assert not closed
 
 
-def test_configured_question_limit_and_development_mode(setup_api, monkeypatch):
+def test_configured_question_limit_and_missing_identity(setup_api, monkeypatch):
     client, pipeline, closed = setup_api
     monkeypatch.setenv("MAX_QUESTION_CHARS", "5")
     response = client.post("/questions", json={"question": "secret long question"})
     assert response.status_code == 422
     assert "secret" not in response.text
-    monkeypatch.setenv("APP_ENV", "production")
-    assert client.post("/questions", json={"question": "short"}).status_code == 403
+    app.dependency_overrides.pop(authenticated_user)
+    assert client.post("/questions", json={"question": "short"}).status_code == 401
     pipeline.assert_not_called()
     assert not closed
 

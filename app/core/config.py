@@ -23,6 +23,10 @@ class Settings:
     max_context_chars: int = 20000
     max_question_chars: int = 2000
     max_output_tokens: int = 1024
+    jwt_secret_key: str | None = field(default=None, repr=False)
+    jwt_access_token_expire_minutes: str = "30"
+    jwt_issuer: str = "securerag"
+    jwt_audience: str = "securerag-api"
 
 
 def load_settings() -> Settings:
@@ -91,4 +95,10 @@ def load_settings() -> Settings:
         max_context_chars=max_context_chars,
         max_question_chars=max_question_chars,
         max_output_tokens=max_output_tokens,
+        jwt_secret_key=os.getenv("JWT_SECRET_KEY") or None,
+        jwt_access_token_expire_minutes=os.getenv(
+            "JWT_ACCESS_TOKEN_EXPIRE_MINUTES", "30"
+        ),
+        jwt_issuer=os.getenv("JWT_ISSUER", "securerag"),
+        jwt_audience=os.getenv("JWT_AUDIENCE", "securerag-api"),
     )

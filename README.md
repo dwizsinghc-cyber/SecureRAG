@@ -13,8 +13,79 @@ permission models and read decisions, an in-memory ingestion pipeline, and chunk
 output budgets. Phase 3 adds Gemini embeddings, transactional persistence and
 exact vector retrieval scoped to a trusted user's tenant and document grants.
 Phase 4.1 adds synchronous grounded-answer generation. Phase 4.2's local API is
-complete and has been manually verified. Authentication and backend deployment
-remain planned.
+complete and has been manually verified. Bearer authentication now protects the
+document and question endpoints. Backend deployment remains planned.
+
+Phase 4.3 is complete for the current authentication scope. The project owner
+reported that unauthenticated document and question requests returned HTTP 401
+with a `WWW-Authenticate: Bearer` header. Three synthetic accounts were active.
+Alice received the Project Orion budget of INR 47,80,000 with a citation to
+`alice_private.txt`. Two subsequent requests returned HTTP 200 with abstention
+and no citations or confidential budget information. Their attribution to Bob
+and Charlie follows the reported test sequence. Manual malformed-token rejection
+remains pending; automated token verification tests passed.
+
+Deployment prerequisites include login rate limiting, complete HTTP request-size
+protection, secure environment configuration and HTTPS.
+
+Phase 4.3.1 adds tenant-scoped user storage and Argon2id password hashing.
+Apply the additive users table to the existing local database in Git Bash:
+
+```bash
+source .venv/Scripts/activate
+POSTGRES_PASSWORD="$(docker compose exec -T postgres printenv POSTGRES_PASSWORD)" \
+  python -m app.db.connection
+```
+
+The initializer creates missing tables and indexes; it does not migrate existing
+table definitions. No accounts are created automatically. Existing documents
+owned by `local-user` in `local-tenant` are not automatically accessible to
+new accounts. Use a fresh authenticated upload for multi-user verification.
+
+Phase 4.3.2 provides standalone HS256 access-token creation and verification.
+Tokens contain `sub`, `tenant_id`, `iat`, `exp`, `iss` and `aud`, with a
+default lifetime of 30 minutes. JWT payloads are encoded and signed, so token
+holders can read their contents. The protected endpoints check the verified
+identity against the current active account on each request.
+
+Generate and export a random signing secret privately in Git Bash:
+
+```bash
+export JWT_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+```
+
+This sets the secret for the current shell. The secret must contain at least
+32 UTF-8 bytes; length alone does not establish entropy. Generate a new value
+with Python's `secrets` module and keep it private. Configuration also accepts
+`JWT_ACCESS_TOKEN_EXPIRE_MINUTES`, `JWT_ISSUER` and `JWT_AUDIENCE`. Python
+does not automatically load `.env`.
+
+### Local account provisioning and login
+
+With the users table initialized, the virtual environment active and
+`POSTGRES_PASSWORD` set privately, provision a synthetic account from a private
+interactive terminal:
+
+```bash
+python -m scripts.create_user --tenant-id synthetic-tenant --username synthetic-user
+```
+
+The command prompts for a password and confirmation without echoing them.
+New passwords require at least 12 characters and at most 1,024 UTF-8 bytes.
+Set a private `JWT_SECRET_KEY` before starting the server.
+
+`POST /auth/login` accepts JSON with `tenant_id`, `username` and `password`.
+It returns `access_token` and `token_type` (`bearer`) for valid active
+accounts. Missing accounts, wrong tenants or passwords, and disabled accounts
+receive the same HTTP 401 response. Token responses include
+`Cache-Control: no-store`. Login rate limiting remains outstanding. Dummy
+password verification reduces an obvious timing difference.
+
+`POST /documents` and `POST /questions` require a bearer token and an active
+account. `GET /health` and `POST /auth/login` remain public. In Swagger UI,
+log in via `POST /auth/login`, copy the access token, select **Authorize** and
+enter the token. Use a fresh synthetic document for authenticated testing.
+Missing or invalid credentials return HTTP 401 with `WWW-Authenticate: Bearer`.
 
 ## Local API
 
@@ -30,38 +101,38 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 Open Swagger UI at http://127.0.0.1:8000/docs and the OpenAPI document at
 http://127.0.0.1:8000/openapi.json. `GET /health` returns `{"status":"ok"}`
 for application liveness. This check does not establish PostgreSQL or Gemini
-readiness. The API is for local development; authentication remains planned.
+readiness. The API is for local development.
 
 `POST /documents` accepts one TXT, Markdown or PDF file as multipart form data.
 It ingests the file, embeds its chunks and persists the result transactionally.
-It returns the document ID, original filename and chunk count. Uploads use the
-fixed development identity `local-user` in `local-tenant`. This identity is
-enabled only when `APP_ENV=development` and does not authenticate callers.
+It returns the document ID, original filename and chunk count. Uploads are owned
+by the authenticated account in its tenant.
 Keep the server bound to localhost and use synthetic or public documents.
 
 For a manual synthetic upload, set `GEMINI_API_KEY` and `POSTGRES_PASSWORD`
 privately in the server's environment before starting it. With the server running,
-open Swagger UI, expand `POST /documents`, choose **Try it out**, select a
+open Swagger UI, authorize with a bearer token, expand `POST /documents`, choose **Try it out**, select a
 synthetic file and select **Execute**. Alternatively, from another Git Bash:
 
 ```bash
 printf 'Synthetic policy: 20 days annual leave.\n' > synthetic-upload.txt
-curl -X POST -F 'file=@synthetic-upload.txt' http://127.0.0.1:8000/documents
+curl -X POST -H "Authorization: Bearer $SECURERAG_ACCESS_TOKEN" -F 'file=@synthetic-upload.txt' http://127.0.0.1:8000/documents
 rm synthetic-upload.txt
 ```
 
-The 10 MiB limit is enforced while copying the parsed upload. Multipart parsing
+Set `SECURERAG_ACCESS_TOKEN` privately before running the curl example. The
+10 MiB limit is enforced while copying the parsed upload. Multipart parsing
 can consume resources before that check, so it is not a complete HTTP request-size
 limit. The API is unsuitable for public deployment.
 
 `POST /questions` accepts JSON such as
 `{"question":"How many days of annual paid leave are available?"}`. It uses
-the same development identity as uploads and returns `answer`, `citations`
+the authenticated identity and returns `answer`, `citations`
 and `abstained`. Each citation contains its source ID, chunk ID, document ID,
 filename and optional page number. Both an answer and an evidence-based
 abstention return HTTP 200. Provider and database failures return error responses.
 
-To test with the uploaded synthetic handbook, start the server with the private
+To test with a fresh authenticated synthetic upload, start the server with the private
 Gemini and database credentials described above. In Swagger UI expand
 `POST /questions`, select **Try it out**, enter the JSON question and select
 **Execute**. In the project owner's live check, three questions about the

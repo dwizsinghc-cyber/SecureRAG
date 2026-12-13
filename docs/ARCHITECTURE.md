@@ -18,22 +18,67 @@ maintaining separation of responsibilities.
 
 ## Current Components
 
+### Access tokens
+
+Phase 4.3 is complete for the current authentication scope. The reported live
+checks confirmed bearer challenges, an authorized cited answer and two subsequent
+abstentions in the planned isolation sequence. Manual malformed-token rejection
+remains pending; automated token verification tests passed. Login rate limiting,
+complete HTTP request-size protection, secure environment configuration and
+HTTPS remain deployment prerequisites.
+
+`app/auth/tokens.py` creates HS256-signed tokens containing `sub`,
+`tenant_id`, `iat`, `exp`, `iss` and `aud`. The default lifetime is
+30 minutes. Verification fixes the accepted algorithm to HS256 and checks
+signature, required claims, timestamps, issuer, audience and identity values.
+The returned claims do not establish that an account exists or is active.
+Token configuration is validated when these functions are used. The secret
+requires at least 32 UTF-8 bytes; its entropy depends on how it is generated.
+
+JWT payloads are encoded and readable by token holders. The login endpoint checks
+the tenant-scoped account, verifies the password and active status, and signs a
+token from the stored identity. Missing accounts receive a dummy password check.
+Login failures share a generic response. Login rate limiting remains outstanding,
+and timing differences are still possible. The document and question endpoints
+require a bearer token. Each request verifies the token and loads the matching
+active account by user and tenant ID. The resulting trusted context has no roles.
+
+`scripts/create_user.py` creates accounts from an interactive private password
+prompt with confirmation. It uses the same password utilities and repository as
+login and does not expose public registration.
+
+### User storage and password hashing
+
+`app/auth/passwords.py` uses pwdlib's recommended Argon2id configuration.
+The library generates salts and stores them with the hash. Passwords must be
+nonempty UTF-8 and at most 1,024 bytes; invalid verification inputs and
+malformed hashes return false. Passwords are not truncated.
+
+The `users` table stores text user IDs, tenant IDs, usernames, password hashes,
+active status and creation time. User IDs are unique and usernames are unique
+within each tenant. `app/db/user_repository.py` accepts an already encoded
+Argon2id hash, inserts in a transaction and provides tenant-scoped lookups.
+The internal user model omits its hash from its representation.
+
+Schema initialization creates the table when missing and does not migrate
+existing table definitions. There is no foreign key from existing documents
+to users. Documents owned by the former `local-user` development identity are
+not automatically associated with a stored account or accessible to new accounts.
+
 ### Local API
 
 Phase 4.2 is complete for the local API scope. The project owner verified
 health, documentation, synthetic document upload, cited answers, abstention and
-empty-question validation through HTTP. Authentication and complete HTTP
+empty-question validation through HTTP. Login rate limiting and complete HTTP
 request-size protection remain outstanding.
 
 `app/main.py` creates the FastAPI application and exposes `GET /health`.
 `app/api/schemas.py` defines its Pydantic response. FastAPI generates OpenAPI
 and Swagger UI documentation. The liveness response requires no external
 services or credentials and does not report PostgreSQL or Gemini readiness.
-The application is currently intended for localhost development. Authentication
-remains planned.
+The application is currently intended for localhost development.
 
-`POST /documents` uses FastAPI's multipart upload and a fixed server-controlled
-development identity. The dependency rejects access outside development mode.
+`POST /documents` uses FastAPI's multipart upload and an authenticated identity.
 The endpoint validates the original filename, copies data incrementally to a
 server-controlled temporary directory, applies the loader's 10 MiB limit, and
 reuses ingestion, Gemini embeddings and transactional PostgreSQL persistence.
@@ -41,14 +86,13 @@ The upload-reported MIME type is not used to select a loader. The file, temporar
 directory, embedding client and database connection are closed after use.
 The client receives only the ID, original filename and chunk count.
 
-The fixed identity does not authenticate a caller. This interface is intended
-only for localhost and synthetic or public documents. Multipart parsing happens
-before the endpoint's bounded copy, so the file-size check is not a complete
+This interface is intended only for localhost and synthetic or public documents.
+Multipart parsing happens before the endpoint's bounded copy, so the file-size check is not a complete
 pre-parsing HTTP request-size limit. No public upload security is provided.
 
 `POST /questions` validates a JSON question against the configured character
 limit and invokes the existing synchronous question-answering pipeline with the
-same fixed development identity. The pipeline performs permission-aware retrieval,
+authenticated identity. The pipeline performs permission-aware retrieval,
 rechecks current access and resolves citations from trusted source metadata.
 Clients receive the answer, citation metadata and abstention flag. Valid
 abstentions return HTTP 200; provider, authorization-check and database failures
@@ -421,7 +465,7 @@ platforms, model training and elaborate frontend development.
 - File access and PDF parsing are not isolated from untrusted inputs; use only
   synthetic or public documents. Character limits are not tokenizer-aware.
 - Retrieval trusts the supplied identity and stored document grants.
-  Authentication remains pending; generation rechecks authorization before
-  assembling context.
+  The API validates bearer tokens and active accounts; generation rechecks
+  document authorization before assembling context.
 - Cross-object metadata consistency checks are pending.
 - Ingestion is not automatically persisted; database migrations are not implemented.

@@ -9,7 +9,7 @@ from typing import Annotated
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, status
 
-from app.api.dependencies import development_user
+from app.api.dependencies import authenticated_user
 from app.api.schemas import DocumentUploadResponse
 from app.core.exceptions import ConfigurationError, EmbeddingError, IngestionError
 from app.core.permissions import UserContext
@@ -28,9 +28,9 @@ router = APIRouter()
     status_code=status.HTTP_201_CREATED,
 )
 def upload_document(
-    file: UploadFile, user: Annotated[UserContext, Depends(development_user)]
+    file: UploadFile, user: Annotated[UserContext, Depends(authenticated_user)]
 ) -> DocumentUploadResponse:
-    """Ingest and persist one document for the fixed local development user."""
+    """Ingest and persist one document for the authenticated user."""
     try:
         filename = file.filename
         disposition = file.headers.get("content-disposition", "")

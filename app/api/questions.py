@@ -1,4 +1,4 @@
-"""Question answering for the local development identity."""
+"""Question answering for an authenticated user."""
 
 from typing import Annotated
 
@@ -6,7 +6,7 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import ValidationError
 
-from app.api.dependencies import development_user
+from app.api.dependencies import authenticated_user
 from app.api.schemas import AnswerResponse, QuestionRequest
 from app.core.config import load_settings
 from app.core.exceptions import (
@@ -27,7 +27,7 @@ router = APIRouter()
 
 @router.post("/questions", response_model=AnswerResponse)
 def ask_question(
-    payload: QuestionRequest, user: Annotated[UserContext, Depends(development_user)]
+    payload: QuestionRequest, user: Annotated[UserContext, Depends(authenticated_user)]
 ) -> AnswerResponse:
     try:
         settings = load_settings()

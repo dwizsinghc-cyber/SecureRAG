@@ -28,3 +28,7 @@ class InvalidGenerationError(GenerationError):
 
 class AuthorizationRecheckError(SecureRAGError):
     """Raised when current document permissions cannot be checked."""
+
+
+class AuthenticationError(SecureRAGError):
+    """Raised when an access token cannot be verified."""

@@ -43,6 +43,74 @@ training and elaborate frontend development.
 The phase entries below preserve the status and verification history recorded at
 the time of each milestone; historical pending notes are not current status.
 
+### Phase 4.3 — Authentication complete
+
+The project owner reported three active synthetic accounts. Unauthenticated
+document and question requests returned HTTP 401 with
+`WWW-Authenticate: Bearer`. Alice retrieved the Project Orion budget of
+INR 47,80,000 with a citation to `alice_private.txt`. Two subsequent
+authenticated requests for the same question returned HTTP 200 with
+`abstained=true` and empty citations. Neither response contained confidential
+budget information. Attribution of those two requests to Bob and Charlie is
+based on the reported test sequence.
+
+Manual malformed-token rejection remains pending. Automated token verification
+tests passed. The latest reported verification was 371 offline tests passed,
+7 PostgreSQL integration tests passed, and Ruff lint, formatting, pip check and
+`git diff --check` passed.
+
+Deployment prerequisites include login rate limiting, complete HTTP request-size
+protection, secure environment configuration and HTTPS.
+
+### Phase 4.3.4 — Authenticated endpoint protection
+
+`POST /documents` and `POST /questions` require a verified bearer token and
+a matching active account on every request. The development identity dependency
+was removed. Health and login remain public. Roles are empty until trusted role
+storage is implemented. Existing development-owned documents are not
+automatically assigned to authenticated users.
+
+The offline suite passed 371 tests with 7 opt-in database tests skipped. All 7
+PostgreSQL integration tests passed in isolated schemas, including rejection
+after account deactivation. Ruff lint, formatting and pip check passed. The
+project owner subsequently reported the live checks described above.
+
+### Phase 4.3.3 — Login and local account provisioning
+
+Implemented `POST /auth/login` with generic credential failures, active-account
+checks and bearer tokens based on stored tenant and user IDs. The administrative
+script reads and confirms passwords interactively. Login rate limiting and
+JWT protection for document and question endpoints remain future work.
+
+The offline suite passed 366 tests with 7 database tests skipped. All 7 opt-in
+PostgreSQL tests passed in isolated schemas, including login with a persisted
+synthetic account. Ruff lint, formatting and pip check passed. No application
+account was created.
+
+### Phase 4.3.2 — Access tokens
+
+Implemented standalone HS256 creation and verification with required identity,
+time, issuer and audience claims. Secret and token configuration are checked
+when token functions are used. Verification does not establish account status.
+The API still uses the development identity.
+
+PyJWT 2.15.1 installed on Python 3.14.3. The offline suite passed 361 tests
+with 6 opt-in database tests skipped; all 6 PostgreSQL integration tests passed.
+Ruff lint, formatting and pip check passed.
+
+### Phase 4.3.1 — User storage and password hashing
+
+Implemented an additive `users` table, tenant-scoped account repository and
+pwdlib Argon2id hashing. Existing document ownership and the development identity
+remain unchanged. Login, JWTs and authenticated API access are future work.
+The initializer adds the users table without changing existing table definitions.
+
+On Python 3.14.3, pwdlib 0.4.2, argon2-cffi 25.1.0 and
+argon2-cffi-bindings 26.2.0 installed. The offline suite passed 349 tests and
+skipped 6 database tests; all 6 opt-in PostgreSQL tests passed in isolated
+schemas. Ruff lint, formatting and pip check passed. The project owner subsequently
+reported that the application database was initialized with the users table.
+
 ### Phase 4.2 — Local API complete
 
 The project owner reported successful live HTTP verification using a synthetic

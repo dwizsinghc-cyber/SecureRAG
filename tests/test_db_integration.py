@@ -6,12 +6,22 @@ from uuid import uuid4
 
 import psycopg
 import pytest
+from fastapi.testclient import TestClient
 from psycopg import sql
 
+from app.auth.models import UserAccount
+from app.auth.passwords import hash_password
+from app.auth.tokens import verify_access_token
 from app.core.models import Chunk, Document, DocumentSegment
 from app.core.permissions import DocumentPermissions, UserContext, can_read_document
 from app.db.connection import connect_database, initialize_schema
 from app.db.repository import persist_document
+from app.db.user_repository import (
+    DuplicateUserError,
+    create_user,
+    get_user_by_id,
+    get_user_by_username,
+)
 from app.generation.context import recheck_sources
 from app.ingestion.fingerprints import compute_content_hash
 from app.ingestion.pipeline import IngestionResult
@@ -210,3 +220,96 @@ def test_generation_recheck_observes_revocation_and_current_text(isolated_schema
             (result.document.id,),
         )
         assert recheck_sources(connection, reader, hits) == []
+
+
+def test_user_accounts_are_unique_and_tenant_scoped(isolated_schema):
+    encoded = hash_password("synthetic password")
+    first = UserAccount("tenant-a", "alice", encoded)
+    second = UserAccount("tenant-b", "alice", encoded)
+    with open_in_schema(isolated_schema) as connection:
+        initialize_schema(connection)
+        created = create_user(connection, first)
+        assert created.created_at is not None
+        create_user(connection, second)
+        with pytest.raises(DuplicateUserError):
+            create_user(connection, UserAccount("tenant-a", "alice", encoded))
+        with pytest.raises(ValueError, match="Argon2id"):
+            create_user(connection, UserAccount("tenant-a", "bob", "plaintext"))
+        assert get_user_by_username(connection, "tenant-a", "alice") == created
+        assert (
+            get_user_by_username(connection, "tenant-b", "alice").user_id
+            == second.user_id
+        )
+        assert get_user_by_id(connection, "tenant-a", first.user_id) == created
+        assert get_user_by_id(connection, "tenant-b", first.user_id) is None
+        assert get_user_by_username(connection, "tenant-c", "alice") is None
+
+
+def test_login_with_persisted_synthetic_user(isolated_schema, monkeypatch):
+    from contextlib import nullcontext
+    from unittest.mock import Mock
+
+    from app.api import auth, dependencies, questions
+    from app.core.config import load_settings
+    from app.generation.models import Answer
+    from app.main import app
+
+    monkeypatch.setenv("JWT_SECRET_KEY", "synthetic-login-signing-secret-" * 3)
+    account = UserAccount("tenant", "reader", hash_password("synthetic password"))
+    with open_in_schema(isolated_schema) as connection:
+        initialize_schema(connection)
+        create_user(connection, account)
+    monkeypatch.setattr(
+        auth, "connect_database", lambda settings: open_in_schema(isolated_schema)
+    )
+    monkeypatch.setattr(
+        dependencies,
+        "connect_database",
+        lambda settings: open_in_schema(isolated_schema),
+    )
+    monkeypatch.setattr(
+        questions, "EmbeddingService", lambda settings: nullcontext(object())
+    )
+    monkeypatch.setattr(
+        questions, "GenerationService", lambda settings: nullcontext(object())
+    )
+    monkeypatch.setattr(
+        questions, "connect_database", lambda settings: nullcontext(object())
+    )
+    pipeline = Mock(return_value=Answer("answer", [], True))
+    monkeypatch.setattr(questions, "answer_question", pipeline)
+    with TestClient(app) as client:
+        response = client.post(
+            "/auth/login",
+            json={
+                "tenant_id": "tenant",
+                "username": "reader",
+                "password": "synthetic password",
+            },
+        )
+        assert response.status_code == 200
+        token = response.json()["access_token"]
+        claims = verify_access_token(token, load_settings())
+        assert (claims.user_id, claims.tenant_id) == (
+            account.user_id,
+            account.tenant_id,
+        )
+        response = client.post(
+            "/questions",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"question": "test"},
+        )
+        assert response.status_code == 200
+        assert pipeline.call_args.args[1].user_id == account.user_id
+        with open_in_schema(isolated_schema) as connection:
+            connection.execute(
+                "UPDATE users SET is_active = false WHERE user_id = %s",
+                (account.user_id,),
+            )
+        response = client.post(
+            "/questions",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"question": "test"},
+        )
+        assert response.status_code == 401
+        assert pipeline.call_count == 1

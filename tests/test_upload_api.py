@@ -7,15 +7,22 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.api import documents
+from app.api.dependencies import authenticated_user
 from app.core.exceptions import EmbeddingError
+from app.core.permissions import UserContext
 from app.main import app
 
 
 @pytest.fixture
 def client(monkeypatch):
-    monkeypatch.setenv("APP_ENV", "development")
-    with TestClient(app) as test_client:
-        yield test_client
+    app.dependency_overrides[authenticated_user] = lambda: UserContext(
+        "alice", "tenant-a"
+    )
+    try:
+        with TestClient(app) as test_client:
+            yield test_client
+    finally:
+        app.dependency_overrides.pop(authenticated_user, None)
 
 
 @pytest.fixture
@@ -64,8 +71,8 @@ def test_upload_success_and_cleanup(client, dependencies):
     assert body["document_id"] == snapshot.document.id
     assert snapshot.document.filename == "example.txt"
     assert (snapshot.permissions.owner_id, snapshot.permissions.tenant_id) == (
-        "local-user",
-        "local-tenant",
+        "alice",
+        "tenant-a",
     )
     service.embed_documents.assert_called_once()
     service_context.__exit__.assert_called_once()
@@ -110,10 +117,10 @@ def test_invalid_and_oversized_uploads(client, dependencies, monkeypatch):
     assert all(not path.exists() for path in dependencies[0])
 
 
-def test_development_identity_disabled(client, monkeypatch, dependencies):
-    monkeypatch.setenv("APP_ENV", "production")
+def test_missing_identity_is_rejected(client, dependencies):
+    app.dependency_overrides.pop(authenticated_user)
     response = client.post("/documents", files={"file": ("file.txt", b"text")})
-    assert response.status_code == 403
+    assert response.status_code == 401
     dependencies[1].embed_documents.assert_not_called()
 
 

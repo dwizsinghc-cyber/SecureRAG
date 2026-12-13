@@ -1,4 +1,14 @@
 -- The vector extension must already be installed by a database administrator.
+CREATE TABLE IF NOT EXISTS users (
+    user_id TEXT PRIMARY KEY CHECK (length(user_id) > 0),
+    tenant_id TEXT NOT NULL CHECK (length(tenant_id) > 0),
+    username TEXT NOT NULL CHECK (length(username) > 0),
+    password_hash TEXT NOT NULL CHECK (length(password_hash) > 0),
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (tenant_id, username)
+);
+
 CREATE TABLE IF NOT EXISTS documents (
     id TEXT PRIMARY KEY,
     filename TEXT NOT NULL,
